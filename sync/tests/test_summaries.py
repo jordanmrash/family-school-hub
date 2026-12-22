@@ -1,4 +1,4 @@
-"""Invented emails and a pretend model server on this Mac."""
+"""Invented emails and a pretend Gemini server on this computer."""
 import json
 import threading
 from datetime import datetime
@@ -35,12 +35,12 @@ def test_clean_uses_html_when_there_is_no_text():
 @pytest.fixture
 def server(monkeypatch):
     class Model(BaseHTTPRequestHandler):
-        reply, seen = json.dumps(GOOD), []
+        reply, seen, codes = json.dumps(GOOD), [], []
 
         def do_POST(self):
             Model.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             body = json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": Model.reply}}]}).encode()
-            self.send_response(200)
+            self.send_response(Model.codes.pop(0) if Model.codes else 200)
             self.end_headers()
             self.wfile.write(body)
 
@@ -48,8 +48,7 @@ def server(monkeypatch):
             pass
     httpd = HTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    Model.ai = runner.Ai(f"http://127.0.0.1:{httpd.server_port}/v1", "model", "p", runner.schema({"ava": {}, "ben": {}}))
-    monkeypatch.setattr(runner.keychain, "load", lambda name: "k")
+    Model.ai = runner.Ai("k", "p", runner.schema({"ava": {}, "ben": {}}), f"http://127.0.0.1:{httpd.server_port}", 0)
     yield Model
     httpd.shutdown()
 
@@ -140,3 +139,23 @@ def test_staff_search_includes_parentsquare_and_forwards():
 def test_emails_still_to_do_include_older_versions():
     ledger = {"a": {"status": "done", "version": summaries.VERSION}, "b": {"status": "done"}, "c": {"status": "failed", "attempts": 1}}
     assert summaries.pending(ledger, ["a", "b", "c", "d"]) == ["b", "c", "d"]
+
+
+@pytest.mark.parametrize("subject,text", [("IEP meeting", "Hi"), ("Hello", "A note from the counselor"), ("Update", "about the incident at lunch"), ("x", "your child's diagnosis")])
+def test_private_topics_are_never_sent_to_google(server, subject, text):
+    got = runner.summarize(mail(subject=subject), text, server.ai)
+    assert not server.seen and got["student"] == "both" and "wasn’t sent" in got["summary"]
+
+
+def test_a_retired_model_falls_back_to_the_next(server):
+    server.codes[:] = [404]
+    assert runner.summarize(mail(), "Hi", server.ai) == GOOD
+    assert [r["model"] for r in server.seen] == list(runner.MODELS)
+
+
+def test_the_free_limit_stops_without_using_up_an_emails_tries(server):
+    server.codes[:] = [429]
+    store = FakeStore()
+    with pytest.raises(runner.ModelUnavailable, match="free limit"):
+        summaries.save(store, [mail()], lambda m, t: runner.summarize(m, t, server.ai), NOW)
+    assert not store.docs

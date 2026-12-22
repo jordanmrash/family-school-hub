@@ -1,6 +1,6 @@
 import { BookOpen, CalendarClock, Clock, House, Mail, Sparkles, Star, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { CAL_DAYS, calendar, day, todayIso, type CalKind } from "../logic";
+import { CAL_DAYS, calendar, day, googleLink, todayIso, type CalKind } from "../logic";
 import type { Mail as MailData, StudentData, StudentId } from "../types";
 import { Card, Empty } from "../ui";
 
@@ -41,8 +41,9 @@ export function Calendar({ id, data, mail }: { id: StudentId; data: StudentData;
                   return (
                     <li key={n} className="flex items-start gap-2.5">
                       <span className={`${k.tone} w-7 h-7 rounded-lg flex items-center justify-center shrink-0`} title={k.label}><k.icon className="w-3.5 h-3.5" aria-hidden /></span>
-                      <div className="min-w-0"><p className="text-sm font-semibold break-words">{item.kind === "due" && "Due: "}{item.title}</p>
+                      <div className="min-w-0 flex-1"><p className="text-sm font-semibold break-words">{item.kind === "due" && "Due: "}{item.title}</p>
                         <p className="text-xs muted">{[k.label, item.time, item.end && `through ${day(item.end, "long")}`, item.source].filter(Boolean).join(" • ")}</p></div>
+                      {item.kind !== "family" && <a href={googleLink(item, d.date)} target="_blank" rel="noreferrer" className="text-xs underline muted shrink-0 py-1" aria-label={`Add ${item.title} to Google Calendar`}>Add to Google</a>}
                     </li>);
                 })}</ul>
               </li>))}</ul> : <Empty>Nothing on the calendar{!activities && clubs ? " besides clubs and activities" : ""}.</Empty>}

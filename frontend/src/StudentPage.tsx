@@ -14,7 +14,7 @@ const TABS = [["snapshot", "Snapshot", LayoutDashboard], ["grades", "Grades & Tr
 export type Tab = (typeof TABS)[number][0];
 export type Go = (tab: Tab, filter?: { status?: string; course?: string }) => void;
 
-export function StudentPage({ id, data, mail, kid = false }: { id: StudentId; data: StudentData; mail: Mail | null; kid?: boolean }) {
+export function StudentPage({ id, data, mail }: { id: StudentId; data: StudentData; mail: Mail | null }) {
   const [tab, setTab] = useState<Tab>("snapshot");
   const [filter, setFilter] = useState({ status: "", course: "" });
   const { profile, gradesAsOf } = data.state;
@@ -27,7 +27,7 @@ export function StudentPage({ id, data, mail, kid = false }: { id: StudentId; da
           <div className="flex items-center gap-3 min-w-0 h-16 flex-1 lg:flex-none">
             <span className="accent w-10 h-10 rounded-xl flex items-center justify-center font-bold shrink-0" aria-hidden>{profile.name[0]}</span>
             <div className="min-w-0"><h1 className="display text-lg sm:text-xl font-bold tracking-tight truncate">{profile.name}’s Hub</h1>
-              <p className="muted text-xs truncate">{profile.school}{profile.grade !== null && ` • Grade ${profile.grade}`}</p></div>
+              <p className="muted text-xs truncate">{profile.school}{profile.grade !== null && ` • ${profile.grade === 0 ? "Kindergarten" : `Grade ${profile.grade}`}`}</p></div>
           </div>
           <p className="subtle secondary !rounded-full shrink-0 px-3 py-1.5 flex items-center gap-2 text-xs font-medium lg:order-3">
             <span className="w-2 h-2 rounded-full shrink-0" style={{ background: fresh.ok ? "var(--positive)" : "var(--warning)" }} />Grades: {day(gradesAsOf)}</p>
@@ -49,7 +49,7 @@ export function StudentPage({ id, data, mail, kid = false }: { id: StudentId; da
           {tab === "comms" && mail && <Communications mail={mail} id={id} />}
         </div>
       </main>
-      <footer className="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-xs muted">{kid ? "Your private page. Please don’t share this link" : "Private family page"} • {fresh.ok ? `${fresh.text} • ` : ""}Updates daily around 8 AM and 6 PM</footer>
+      <footer className="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-xs muted">Private family page on this computer • {fresh.ok ? `${fresh.text} • ` : ""}Updates daily around 8 AM and 6 PM</footer>
     </>
   );
 }

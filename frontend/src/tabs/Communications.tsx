@@ -7,7 +7,7 @@ export function Communications({ mail, id }: { mail: Mail; id: StudentId }) {
   const { todo, rest } = sortMail(mail.messages, id, new Date()), fresh = freshness(mail.status, new Date());
   return (
     <div className="space-y-5">
-      <p className="text-sm secondary">Only parents can see this page. An AI model on your family’s computer wrote these summaries, so check the original email before you act.</p>
+      <p className="text-sm secondary">Google’s Gemini wrote these summaries, so check the original email before you act.</p>
       {!fresh.ok && <p role="alert" className="warning rounded-xl p-4 text-sm">{fresh.text}</p>}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <section className="lg:col-span-2 space-y-4"><h2 className="display text-xl font-bold">May need something from you ({todo.length})</h2>

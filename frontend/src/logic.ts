@@ -148,8 +148,11 @@ export function calendar(input: CalInput, student: StudentId, today: string, { a
     .map(([date, items]) => ({ date, items: items.sort((a, b) => minutes(a.time) - minutes(b.time)) }));
 }
 
-/** The secret from a kid link (#k=…), or null. */
-export function kidKey(hash: string) {
-  const m = hash.match(/^#k=([A-Za-z0-9_-]{32,})$/);
-  return m ? m[1] : null;
+/** Opens Google Calendar with this event filled in. The person decides whether to save it. */
+export function googleLink(item: Pick<CalItem, "title" | "time" | "end">, date: string) {
+  const compact = (iso: string) => iso.replaceAll("-", ""), start = minutes(item.time);
+  const clock = (m: number) => `T${String(Math.floor(m / 60)).padStart(2, "0")}${String(m % 60).padStart(2, "0")}00`;
+  const end = start >= 23 * 60 ? 23 * 60 + 59 : start + 60;
+  const dates = start < 0 ? `${compact(date)}/${compact(plusDays(item.end ?? date, 1))}` : `${compact(date)}${clock(start)}/${compact(date)}${clock(end)}`;
+  return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: item.title, dates, ctz: "America/Chicago" })}`;
 }

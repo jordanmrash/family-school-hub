@@ -1,34 +1,29 @@
-"""Family School Hub sync.
+"""One update: read the family's school information and save it on this computer.
 
-  main.py               run everything now
-  main.py --if-stale    run only what is due (used by the schedule)
-  main.py --dry-run     read everything, save nothing
-  main.py --only gmail|skyward|summaries
-  main.py --reset-skyward   allow sign-ins again after fixing the password
+  main.py               read everything now
+  main.py --if-stale    read only what is due (used by the schedule)
+  main.py --only gmail|skyward|summaries|calendar|family
 """
 import argparse
-import fcntl
 import json
 import logging
-import signal
+import os
 import socket
 import sys
+import threading
 from datetime import datetime, timedelta
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
 
+import appdir
 import household
 import keychain
 import pipeline
-import share
 import summaries
 from sources import calendars, family
 from llm import runner
-from notify import notify
 from runstate import CHICAGO, STATE_DIR, RunState, SkywardGuard
 from sources import gmail, skyward
 
-LOGS = Path.home() / "Library" / "Logs" / "family-school-hub"
 TIME_LIMIT = 15 * 60
 log = logging.getLogger("sync")
 
@@ -39,13 +34,13 @@ class Paused(RuntimeError):
 
 def describe(error: Exception) -> str:
     """Our own messages are safe to store; others could quote private data, so only name them."""
-    ours = (Paused, skyward.SkywardError, keychain.SecretUnavailable, runner.ModelUnavailable, calendars.FeedError, pipeline.FormatChanged, household.SetupError)
+    ours = (Paused, skyward.SkywardError, keychain.SecretUnavailable, runner.ModelUnavailable, calendars.FeedError, family.CalendarError, gmail.GmailError, pipeline.FormatChanged, household.SetupError)
     return str(error) if isinstance(error, ours) else type(error).__name__
 
 
 def online() -> bool:
     try:
-        socket.create_connection(("firestore.googleapis.com", 443), timeout=5).close()
+        socket.create_connection((gmail.HOST, 993), timeout=5).close()
         return True
     except OSError:
         return False
@@ -67,13 +62,14 @@ def look_back(store, owners, source, config, now) -> int:
 
 
 def run_gmail(store, students, config, now):
-    days = look_back(store, list(students), "gmail", config, now)
-    api = gmail.service()
-    found = pipeline.read_mail([gmail.get(api, i) for i in gmail.list_ids(api, days, gmail.report_senders(students))], students)
-    pipeline.save_mail(store, found, now)
-    forwarders = config.get("classroom_forwarders", [])
-    ids = gmail.list_ids(api, 0, search=gmail.classroom_search(config["first_run_days"], forwarders))
-    digests = pipeline.read_classroom([gmail.get(api, i) for i in ids], students, forwarders)
+    days, box = look_back(store, list(students), "gmail", config, now), gmail.service(config)
+    try:
+        found = pipeline.read_mail([box.get(i) for i in box.search(gmail.query(days, gmail.report_senders(students)))], students)
+        pipeline.save_mail(store, found, now)
+        forwarders = config["classroom_forwarders"]
+        digests = pipeline.read_classroom([box.get(i) for i in box.search(gmail.classroom_search(config["first_run_days"], forwarders))], students, forwarders)
+    finally:
+        box.close()
     pipeline.save_classroom(store, digests, now)
     found.errors += digests.errors
     if found.errors:
@@ -113,14 +109,18 @@ def run_skyward(store, students, config, now):
 
 
 def run_summaries(store, students, config, now):
-    api = gmail.service()
-    days = config.get("summary_days") or look_back(store, ["parents"], "summaries", config, now)
-    ids = gmail.list_ids(api, 0, search=gmail.personal_search(days, students, config.get("classroom_forwarders", [])))
-    emails = [gmail.get(api, i) for i in summaries.pending(store.collection("internal", "ingest_log"), ids)]
-    ai = runner.ai(config, students)
-    summaries.save(store, emails, lambda mail, text: runner.summarize(mail, text, ai), now,
-                   api.users().getProfile(userId="me").execute(num_retries=gmail.RETRIES)["emailAddress"])
-    summaries.mark_replies(store, lambda thread, after: gmail.replied(api, thread, after), now)
+    days, ai, box = look_back(store, ["parents"], "summaries", config, now), runner.ai(config, students), gmail.service(config)
+    try:
+        ids = box.search(gmail.personal_search(days, students, config["classroom_forwarders"]))
+        emails = [box.get(i) for i in summaries.pending(store.collection("internal", "ingest_log"), ids)]
+    finally:
+        box.close()  # Gmail drops idle connections, and the summaries take a while
+    summaries.save(store, emails, lambda mail, text: runner.summarize(mail, text, ai), now, config["gmail"])
+    box = gmail.service(config)
+    try:
+        summaries.mark_replies(store, box.replied, now)
+    finally:
+        box.close()
 
 
 def run_calendar(store, students, config, now):
@@ -131,9 +131,7 @@ def run_calendar(store, students, config, now):
 
 
 def run_family(store, students, config, now):
-    if config.get("family_calendar"):
-        events = family.read(config["family_calendar"], now.date())
-        store.write("parents", "meta", {"family_calendar": {"asOf": now.isoformat(), "events": events}})
+    store.write("parents", "meta", {"family_calendar": {"asOf": now.isoformat(), "events": family.read(now.date())}})
 
 
 SOURCES = {"gmail": run_gmail, "skyward": run_skyward, "summaries": run_summaries, "calendar": run_calendar, "family": run_family}
@@ -153,85 +151,75 @@ def sync(store, names, students, config, now, state=None) -> dict:
     saved = False
     try:
         pipeline.save_status(store, results, now, students)
-        store.write("parents", "meta", {"household": {"students": list(students), "summaries": bool(config.get("model"))}})
+        store.write("parents", "meta", {"household": {"students": list(students), "summaries": config.get("summaries", False)}})
         for student, profile in students.items():
             pipeline.derive(store, student, profile, now)
         saved = True
-        try:
-            share.publish(store, list(students), now)
-        except Exception as problem:  # kid links lag a little; the parents' view is already saved
-            log.error("kid links not updated: %s", describe(problem))
     finally:  # the day only counts as done once everything is saved
         for name, error in results.items() if state else ():
-            ok = saved and error is None
-            state.record(name, now, ok=ok, final=name in finals)
-            if not ok and not state.due(name, now):
-                notify(f"{name.title()} could not update: {error or 'saving failed'}")
+            state.record(name, now, ok=saved and error is None, final=name in finals)
     return results
 
 
-def summarize(store, students):
-    for student in students:
-        s = store.get(student, "meta", "current_state")
-        if s:
-            print(f"\n{s['profile']['name']}: grades as of {s['gradesAsOf']}; {s['kpis']['pastDue']} missing, "
-                  f"{s['kpis']['ungraded']} not graded yet; attendance notes on {len(s['attendance'])} of the last 30 days")
-            for c in s["courses"]:
-                if c["grade"]:
-                    print(f"  {c['name']}: {c['grade']}" + (f" ({c['percent']}%)" if c["percent"] is not None else ""))
+def lock_file(handle) -> bool:
+    """One update at a time. The system releases the lock if the program ends for any reason."""
+    try:
+        if appdir.WINDOWS:
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def give_up(state, names, now) -> None:
+    """A hung update counts as a try, so it can't repeat forever."""
+    for name in names:
+        if state.due(name, now):
+            state.record(name, now, ok=False)
+    log.error("sync stopped: took too long")
+    os._exit(1)
 
 
 def main() -> int:
     args = argparse.ArgumentParser()
-    for flag in ("--if-stale", "--dry-run", "--reset-skyward"):
-        args.add_argument(flag, action="store_true")
+    args.add_argument("--if-stale", action="store_true")
     args.add_argument("--only", choices=SOURCES)
-    args.add_argument("--days", type=int, help="look this many days back for staff email, once")
     args = args.parse_args()
 
-    LOGS.mkdir(parents=True, exist_ok=True)
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    appdir.prepare()
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s",
-                        handlers=[RotatingFileHandler(LOGS / "sync.log", maxBytes=500_000, backupCount=3)])
+                        handlers=[RotatingFileHandler(STATE_DIR / "sync.log", maxBytes=500_000, backupCount=3, encoding="utf-8")])
     log.setLevel(logging.INFO)
-    if args.reset_skyward:
-        for saved in STATE_DIR.glob("skyward*.json"):
-            SkywardGuard(saved).reset()
-        print("Skyward sign-ins are allowed again.")
-        return 0
-
     with open(STATE_DIR / "lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return 0  # another run is in progress
+        if not lock_file(lock):
+            return 0  # another update is running
         try:
             students, config = household.load()
         except household.SetupError as error:
             log.error("not run: %s", error)
-            print(error, file=sys.stderr)
             return 1
-        config["summary_days"] = args.days
         state, now = RunState(run_at=config["run_at"]), datetime.now(CHICAGO)
         names = [args.only] if args.only else household.sources(students, config)
         if args.if_stale:
             names = names_to_run(state, names, now)
             if not names:
                 return 0
-        signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError()))
-        signal.alarm(TIME_LIMIT)
+        watchdog = threading.Timer(TIME_LIMIT, give_up, (state, names, now))
+        watchdog.daemon = True
+        watchdog.start()
         try:
-            from store.firestore import Firestore, Preview
-            store = Preview(Firestore()) if args.dry_run else Firestore()
-            results = sync(store, names, students, config, now, None if args.dry_run else state)
+            from store.local import Local
+            results = sync(Local(), names, students, config, now, state)
         except Exception as error:
             log.error("sync stopped: %s", describe(error))
-            print("Sync stopped:", describe(error), file=sys.stderr)
             return 1
-    log.info("finished%s: %s", " (preview)" if args.dry_run else "", {k: v or "ok" for k, v in results.items()})
-    if not args.if_stale:
-        print({k: v or "ok" for k, v in results.items()})
-        summarize(store, students)
+        finally:
+            watchdog.cancel()
+    log.info("finished: %s", {k: v or "ok" for k, v in results.items()})
     return int(any(results.values()))
 
 

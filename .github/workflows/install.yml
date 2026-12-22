@@ -1,0 +1,62 @@
+# Installs the real package on a clean Windows PC and a clean Mac, and checks that it runs.
+name: Install
+on: [push]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Build the package
+        shell: bash
+        run: |
+          npm --prefix frontend ci --silent
+          npm --prefix frontend run build
+          mkdir -p "release/Family School Hub/app"
+          cp -r sync web "release/Family School Hub/app/"
+          version=$(sed -n 's/^UV_VERSION="\(.*\)"/\1/p' package/build.sh)
+          sed "s/@UV@/$version/" package/install.ps1 > "release/Family School Hub/app/install.ps1"
+          cp "package/Start on Windows.bat" "release/Family School Hub/"
+      - name: Double-click launcher
+        shell: cmd
+        env: { FAMILY_HUB_QUIET: "1" }
+        run: call "release\Family School Hub\Start on Windows.bat"
+      - name: The app answers, and can be installed again over itself
+        shell: pwsh
+        env: { FAMILY_HUB_QUIET: "1" }
+        run: |
+          (Invoke-RestMethod http://127.0.0.1:47800/api/ping).app
+          (Invoke-RestMethod http://127.0.0.1:47800/api/setup).schools.Count
+          cmd /c '"release\Family School Hub\Start on Windows.bat"'
+          (Invoke-RestMethod http://127.0.0.1:47800/api/ping).app
+          Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Family School Hub.vbs"
+      - name: Tests
+        shell: pwsh
+        run: |
+          & "$env:LOCALAPPDATA\FamilySchoolHubApp\bin\uv.exe" run --managed-python --python 3.14 --directory sync python -m pytest -q
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Build the package
+        run: npm --prefix frontend ci --silent && ./package/build.sh && ditto -x -k "release/Family School Hub.zip" "$HOME/Downloads"
+      - name: Double-click launcher, twice
+        run: |
+          "$HOME/Downloads/Family School Hub/Start on Mac.command"
+          curl -fsS http://127.0.0.1:47800/api/ping
+          "$HOME/Downloads/Family School Hub/Start on Mac.command"
+          curl -fsS http://127.0.0.1:47800/api/ping
+      - name: Restarts by itself, and removal stops it
+        run: |
+          pkill -f "app.py --serve"; sleep 12
+          curl -fsS http://127.0.0.1:47800/api/ping
+          curl -fsS -H "Origin: http://127.0.0.1:47800" -H "Content-Type: application/json" -d '{"confirm":"remove"}' http://127.0.0.1:47800/api/remove; sleep 4
+          ! curl -fsS http://127.0.0.1:47800/api/ping
+          ! ls ~/Library/LaunchAgents/com.familyschoolhub.app.plist

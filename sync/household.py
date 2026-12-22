@@ -6,16 +6,14 @@ import json
 import os
 import re
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from runstate import STATE_DIR
 from schools import SCHOOLS, SYSTEMS
 
-PATH = Path(os.environ.get("FAMILY_HUB_SETTINGS") or STATE_DIR / "family.json")
-RULES = Path(__file__).resolve().parent.parent / "firestore.rules.template"
+PATH = STATE_DIR / "family.json"
 RESERVED = {"parents", "internal", "both", "shared", "new"}
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
-_ID = re.compile(r"[a-z][a-z0-9-]{0,30}")
+_WORDS = {"firstName": "first name", "lastName": "last name"}
 
 
 class SetupError(ValueError):
@@ -25,53 +23,57 @@ class SetupError(ValueError):
 def _text(item: dict, field: str, whose: str) -> str:
     value = item.get(field)
     if not isinstance(value, str) or not value.strip():
-        raise SetupError(f"{whose} needs a {field}")
+        raise SetupError(f"Enter a {_WORDS[field]} for {whose}")
     return value.strip()
 
 
 def _email(value) -> str:
     if not isinstance(value, str) or not _EMAIL.fullmatch(value):
-        raise SetupError("an email address in the settings is not valid")
+        raise SetupError("That email address doesn’t look right")
     return value.lower()
 
 
-def _student(kid: dict) -> tuple[str, dict]:
-    key = kid.get("id")
-    if not isinstance(key, str) or not _ID.fullmatch(key) or key in RESERVED:
-        raise SetupError("each kid needs a short id made of lowercase letters")
+def _slug(name: str, taken: set) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:20]
+    base = base if re.match(r"[a-z]", base) and base not in RESERVED else f"kid-{base}".strip("-")
+    return next(i for i in (base, *(f"{base}-{n}" for n in range(2, 99))) if i not in taken)
+
+
+def _student(kid: dict, taken: set) -> tuple[str, dict]:
+    first = _text(kid, "firstName", "each kid")
+    last = _text(kid, "lastName", first)
+    name = str(kid.get("nickname") or "").strip() or first
     school = SCHOOLS.get(kid.get("school"))
     if not school:
-        raise SetupError(f"{key}'s school is not one this app supports")
+        raise SetupError(f"Choose a school for {name}")
+    grade = kid.get("grade")
+    if not isinstance(grade, int) or not 0 <= grade <= 12:
+        raise SetupError(f"Choose a grade for {name}")
     system = SYSTEMS[school["system"]]
-    return key, {
-        "name": _text(kid, "name", key), "alsoCalled": list(kid.get("alsoCalled", [])), "grade": int(kid["grade"]) if "grade" in kid else None,
-        "portalName": _text(kid, "portalName", key), "school": school["name"], "described": school["described"], "system": school["system"],
+    return _slug(name, taken), {
+        "name": name, "alsoCalled": [first] if first.lower() != name.lower() else [], "grade": grade,
+        # Skyward shows the full first name; PowerSchool's emails say "First L."
+        "portalName": first if system["portal"] == "skyward" else f"{first} {last[0]}.",
+        "school": school["name"], "described": school["described"], "system": school["system"],
         "calendars": school["calendars"], **{k: system[k] for k in ("portal", "source", "upcoming")}}
 
 
-def _local(url: str) -> str:
-    parts = urlsplit(url)
-    if parts.scheme != "http" or parts.username or parts.hostname not in ("127.0.0.1", "localhost"):
-        raise SetupError("the AI model must run on this computer, so email never leaves it")
-    return url.rstrip("/")
-
-
 def build(raw: dict) -> tuple[dict, dict]:
-    """Settings → (students by id, options). Anything wrong raises SetupError."""
-    parents = [{"name": _text(p, "name", "a parent"), "email": _email(p.get("email"))} for p in raw.get("parents", [])]
-    kids = [_student(k) for k in raw.get("students", [])]
-    if not parents or not kids:
-        raise SetupError("the settings need at least one parent and one kid")
-    students = dict(kids)
-    names = [(p["system"], p["portalName"].lower()) for _, p in kids]
-    if len(students) < len(kids) or len(set(names)) < len(names):
-        raise SetupError("two kids have the same id or the same name at school")
-    ai = raw.get("summaries")
+    """Settings → (students by id, options). Anything wrong raises SetupError, in words a parent can act on."""
+    parents = [{"name": p.strip()} for p in raw.get("parents", []) if isinstance(p, str) and p.strip()]
+    if not parents or not raw.get("students"):
+        raise SetupError("Add at least one parent and one kid")
+    students: dict = {}
+    for kid in raw["students"]:
+        key, profile = _student(kid, set(students))
+        students[key] = profile
+    names = [(p["system"], p["portalName"].lower()) for p in students.values()]
+    if len(set(names)) < len(names):
+        raise SetupError("Two kids at the same school have the same name, so their reports can’t be told apart")
     return students, {
-        "parents": parents, "run_at": raw.get("runAt", ["08:00", "18:00"]), "email_days": 7, "first_run_days": 30,
-        "model": _text(ai, "model", "summaries") if ai else None, "model_url": _local(ai.get("url", "http://127.0.0.1:8000/v1")) if ai else None,
-        "classroom_forwarders": [_email(e) for e in raw.get("forwarders", [])], "family_calendar": raw.get("familyCalendar"),
-        "website": raw.get("website")}
+        "parents": parents, "gmail": _email(raw.get("gmail")), "run_at": ["08:00", "18:00"], "email_days": 7, "first_run_days": 30,
+        "summaries": raw.get("summaries") is True, "family_calendar": raw.get("familyCalendar") is True,
+        "classroom_forwarders": [_email(e) for e in raw.get("forwarders", [])]}
 
 
 def load(path: Path = PATH) -> tuple[dict, dict]:
@@ -86,10 +88,14 @@ def load(path: Path = PATH) -> tuple[dict, dict]:
 
 def sources(students: dict, config: dict) -> list[str]:
     """What this family's update reads, in order."""
-    wanted = {"skyward": any(p["portal"] == "skyward" for p in students.values()), "summaries": bool(config["model"]), "family": bool(config["family_calendar"])}
+    wanted = {"skyward": any(p["portal"] == "skyward" for p in students.values()), "summaries": config["summaries"], "family": config["family_calendar"]}
     return [s for s in ("gmail", "skyward", "summaries", "calendar", "family") if wanted.get(s, True)]
 
 
-def rules(config: dict) -> str:
-    """The database access rules for this family's parents."""
-    return RULES.read_text(encoding="utf-8").replace("__PARENTS__", ", ".join(f"'{_email(p['email'])}'" for p in config["parents"]))
+def save(raw: dict, path: Path = PATH) -> tuple[dict, dict]:
+    built = build(raw)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = path.with_suffix(".new")
+    new.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+    os.replace(new, path)
+    return built

@@ -80,9 +80,31 @@ def _read(home, name: str) -> dict:
     return book
 
 
+def _browser(p):
+    """The computer's own Chrome or Edge, in a fresh hidden window. Playwright's copy is only for development."""
+    for channel in ("chrome", "msedge", None):
+        try:
+            return p.chromium.launch(channel=channel)
+        except PlaywrightError:
+            continue
+    raise SkywardError("Skyward needs Google Chrome or Microsoft Edge on this computer")
+
+
+def check(cred: dict, name: str, url: str = URL, popup_timeout: int = WAIT) -> None:
+    """Setup only: one sign-in, to confirm the password and that it opens this kid's page."""
+    with sync_playwright() as p:
+        browser = _browser(p)
+        try:
+            home = _sign_in(browser.new_page(), cred, url, popup_timeout)
+            home.locator("#sf_StudentLabel").first.wait_for(timeout=WAIT, state="attached")
+            parse.check_student(home.content(), name)
+        finally:
+            browser.close()
+
+
 def fetch(cred: dict, name: str, url: str = URL, popup_timeout: int = WAIT) -> dict:
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = _browser(p)
         try:
             return _read(_sign_in(browser.new_page(), cred, url, popup_timeout), name)
         finally:

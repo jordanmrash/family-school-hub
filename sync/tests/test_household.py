@@ -1,18 +1,16 @@
 """An invented family of three kids, two of them at the same school."""
 import copy
-import json
 
 import pytest
 
 import household
 
 FAMILY = {
-    "parents": [{"name": "Pat", "email": "Pat.Doe@example.com"}, {"name": "Kim", "email": "kim@example.com"}],
+    "parents": ["Pat", "Kim"], "gmail": "Pat.Doe@example.com", "summaries": True,
     "students": [
-        {"id": "ava", "name": "Ava", "alsoCalled": ["Avery"], "school": "oprfhs", "grade": 10, "portalName": "AVERY"},
-        {"id": "ben", "name": "Ben", "school": "julian", "grade": 7, "portalName": "Benjamin D."},
-        {"id": "cal", "name": "Cal", "school": "julian", "grade": 6, "portalName": "Calvin D."}],
-    "summaries": {"model": "small-model"}}
+        {"firstName": "Avery", "lastName": "Doe", "nickname": "Ava", "school": "oprfhs", "grade": 10},
+        {"firstName": "Benjamin", "lastName": "Doe", "nickname": "Ben", "school": "julian", "grade": 7},
+        {"firstName": "Calvin", "lastName": "Doe", "nickname": "Cal", "school": "julian", "grade": 6}]}
 
 
 def make(**changes):
@@ -22,17 +20,15 @@ def make(**changes):
 def test_each_kid_gets_their_schools_settings():
     students, config = make()
     assert list(students) == ["ava", "ben", "cal"]
-    assert (students["ava"]["portal"], students["ben"]["portal"]) == ("skyward", "powerschool")
+    assert [(p["portal"], p["portalName"]) for p in students.values()] == [("skyward", "Avery"), ("powerschool", "Benjamin D."), ("powerschool", "Calvin D.")]
     assert students["cal"]["school"] == "Julian Middle School" and "/julian/" in students["cal"]["calendars"][1]["url"]
-    assert config["parents"][0] == {"name": "Pat", "email": "pat.doe@example.com"}
-    assert config["run_at"] == ["08:00", "18:00"] and config["model"] == "small-model"
+    assert config["gmail"] == "pat.doe@example.com" and config["run_at"] == ["08:00", "18:00"]
 
 
-def test_summaries_and_family_calendar_are_off_unless_chosen():
-    family = {k: v for k, v in FAMILY.items() if k != "summaries"}
-    students, config = household.build(family)
-    assert config["model"] is None and household.sources(students, config) == ["gmail", "skyward", "calendar"]
-    students, config = make(familyCalendar="Home")
+def test_optional_parts_are_off_unless_chosen():
+    students, config = make(summaries=False)
+    assert household.sources(students, config) == ["gmail", "skyward", "calendar"]
+    students, config = make(familyCalendar=True)
     assert household.sources(students, config) == ["gmail", "skyward", "summaries", "calendar", "family"]
 
 
@@ -41,46 +37,37 @@ def test_a_family_without_skyward_never_signs_in_to_it():
     assert "skyward" not in household.sources(students, config)
 
 
-@pytest.mark.parametrize("field,value", [
-    ("id", "parents"), ("id", "both"), ("id", "../x"), ("id", ""), ("school", "hogwarts"), ("portalName", " "), ("name", "")])
-def test_bad_kid_settings_are_refused(field, value):
+@pytest.mark.parametrize("field,value", [("firstName", " "), ("lastName", ""), ("school", "hogwarts"), ("grade", ""), ("grade", 13), ("firstName", None)])
+def test_missing_kid_details_are_explained(field, value):
     kids = copy.deepcopy(FAMILY["students"])
     kids[0][field] = value
     with pytest.raises(household.SetupError):
         make(students=kids)
 
 
-def test_two_kids_need_different_ids_and_portal_names():
-    for field in ("id", "portalName"):
-        kids = copy.deepcopy(FAMILY["students"])
-        kids[2][field] = kids[1][field]
-        with pytest.raises(household.SetupError):
-            make(students=kids)
+def test_kids_with_the_same_or_unusual_names_still_get_their_own_id():
+    kids = [{"firstName": n, "lastName": "D", "school": s, "grade": 5} for n, s in (("Parents", "beye"), ("Zoë", "mann"), ("Zoë", "oprfhs"), ("李", "holmes"))]
+    ids = list(make(students=kids)[0])
+    assert len(set(ids)) == 4 and "parents" not in ids and all(household.re.fullmatch(r"[a-z][a-z0-9-]*", i) for i in ids)
 
 
-@pytest.mark.parametrize("email", ["nope", "a@b.c' || true || '", "a b@example.com", "x@example.com\n"])
-def test_parent_emails_cannot_break_the_access_rules(email):
+def test_two_kids_whose_reports_look_the_same_are_refused():
+    twin = FAMILY["students"][1]
+    with pytest.raises(household.SetupError, match="same name"):
+        make(students=[twin, twin])
+
+
+@pytest.mark.parametrize("address", ["nope", "a b@example.com", 'x"@example.com', "x@example.com\n", None])
+def test_odd_email_addresses_are_refused(address):
     with pytest.raises(household.SetupError):
-        make(parents=[{"name": "P", "email": email}])
+        make(gmail=address)
 
 
-def test_only_a_model_on_this_computer_is_allowed():
-    for url in ("https://api.example.com/v1", "http://127.0.0.1.evil.example/v1", "http://localhost@evil.example/v1"):
-        with pytest.raises(household.SetupError):
-            make(summaries={"model": "m", "url": url})
-    assert make(summaries={"model": "m", "url": "http://localhost:1234/v1/"})[1]["model_url"] == "http://localhost:1234/v1"
-
-
-def test_rules_allow_exactly_the_parents():
-    text = household.rules(make()[1])
-    assert "in ['pat.doe@example.com', 'kim@example.com'];" in text and "__PARENTS__" not in text
-
-
-def test_missing_or_damaged_settings_are_explained(tmp_path):
+def test_settings_survive_saving_and_damage_is_explained(tmp_path):
     with pytest.raises(household.SetupError, match="set up"):
         household.load(tmp_path / "none.json")
     (tmp_path / "bad.json").write_text("{oops")
     with pytest.raises(household.SetupError):
         household.load(tmp_path / "bad.json")
-    (tmp_path / "ok.json").write_text(json.dumps(FAMILY))
-    assert len(household.load(tmp_path / "ok.json")[0]) == 3
+    household.save(FAMILY, tmp_path / "ok.json")
+    assert household.load(tmp_path / "ok.json") == make()

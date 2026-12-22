@@ -4,7 +4,7 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-STATE_DIR = Path.home() / "Library" / "Application Support" / "family-school-hub"
+from appdir import HOME as STATE_DIR
 
 
 class SkywardGuard:
@@ -43,7 +43,7 @@ CHICAGO = ZoneInfo("America/Chicago")
 
 
 def last_target(now: datetime, run_at: list[str]) -> datetime:
-    """The most recent scheduled run time, in Chicago time wherever the Mac is."""
+    """The most recent scheduled run time, in Chicago time wherever the computer is."""
     local = now.astimezone(CHICAGO)
     times = [datetime.combine(local.date() - timedelta(days=back), time.fromisoformat(at), CHICAGO)
              for back in (0, 1) for at in run_at]

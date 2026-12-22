@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attendanceDays, average, calendar, comingUp, courseName, freshness, kidKey, periods, personName, sortMail, sortMissing, termColumns, termName, trend, weekChange } from "./logic";
+import { attendanceDays, average, calendar, comingUp, courseName, freshness, googleLink, periods, personName, sortMail, sortMissing, termColumns, termName, trend, weekChange } from "./logic";
 import type { Assignment, CalEvent, ClassItem, Classroom, Course, Message, Snapshot, State, Status } from "./types";
 
 const course = (o: Partial<Course>): Course => ({ courseId: "c", name: "Art", teacher: "", period: "1", term: "Q2", grade: "B", percent: 80,
@@ -159,12 +159,12 @@ describe("calendar", () => {
   });
 });
 
-describe("kidKey", () => {
-  const key = "a".repeat(20) + "-_B9" + "c".repeat(19);
-  it("reads the secret from a kid link and nothing else", () => {
-    expect(kidKey(`#k=${key}`)).toBe(key);
-    expect(kidKey("#k=short")).toBeNull();
-    expect(kidKey(`#k=${key}/../x`)).toBeNull();
-    expect(kidKey("")).toBeNull();
+describe("googleLink", () => {
+  const dates = (item: Parameters<typeof googleLink>[0]) => new URL(googleLink(item, "2026-12-31")).searchParams.get("dates");
+  it("covers whole days, times and late evenings", () => {
+    expect(dates({ title: "Break", time: null, end: "2027-01-02" })).toBe("20261231/20270103");
+    expect(dates({ title: "Concert", time: "7:30 PM", end: null })).toBe("20261231T193000/20261231T203000");
+    expect(dates({ title: "Late", time: "11:30 PM", end: null })).toBe("20261231T233000/20261231T235900");
   });
+  it("keeps odd titles inside the title", () => expect(new URL(googleLink({ title: "A&dates=1 #x", time: null, end: null }, "2026-12-31")).searchParams.get("text")).toBe("A&dates=1 #x"));
 });

@@ -1,0 +1,253 @@
+"""The dashboard and setup page, served only to this computer."""
+import json
+import logging
+import shutil
+import subprocess
+import sys
+import threading
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import appdir
+import autostart
+import guides
+import household
+import keychain
+from llm import runner
+from runstate import CHICAGO, SkywardGuard
+from schools import SCHOOLS
+from sources import family, gmail, skyward
+from store.local import Local
+
+PORT = 47800
+NAME = "family-school-hub"
+ROOT = Path(__file__).resolve().parent.parent
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
+MAX_BODY = 100_000
+SNAPSHOTS = 31
+log = logging.getLogger("app")
+
+
+class Updater:
+    """Runs one update at a time, as its own program so a problem can't take the dashboard down."""
+
+    def __init__(self):
+        self.process, self.lock = None, threading.Lock()
+
+    def running(self) -> bool:
+        return self.process is not None and self.process.poll() is None
+
+    def start(self, *args: str) -> None:
+        with self.lock:
+            if self.running():
+                return
+            command = [sys.executable, str(Path(__file__).with_name("main.py")), *args]
+            if appdir.WINDOWS:
+                self.process = subprocess.Popen(command, creationflags=subprocess.CREATE_NO_WINDOW)
+            else:
+                self.process = subprocess.Popen(["/usr/bin/caffeinate", "-i", *command])
+
+
+updater = Updater()
+
+
+def settings() -> dict | None:
+    try:
+        household.load()
+        return json.loads(household.PATH.read_text(encoding="utf-8"))
+    except household.SetupError:
+        return None
+
+
+def setup_state() -> dict:
+    """What the setup page needs. Says which secrets are saved, never what they are."""
+    names = ["gmail", "calendar", "gemini", "skyward"]
+    raw = settings()
+    kids = household.load()[0] if raw else {}
+    names += [f"skyward-{k}" for k, p in kids.items() if p["portal"] == "skyward"]
+    return {"settings": raw, "saved": [n for n in names if keychain.has(n)], "updating": updater.running(),
+            "schools": [{"id": k, "name": s["name"], "system": s["system"], "tested": s["tested"]} for k, s in SCHOOLS.items()]}
+
+
+def dashboard() -> dict:
+    store, (kids, config) = Local(), household.load()
+    students = {}
+    for s in kids:
+        state = store.get(s, "meta", "current_state")
+        if state:
+            days = store.collection(s, "daily_snapshots")
+            students[s] = {"state": state, "status": store.get(s, "meta", "sync_status") or {"sources": {}},
+                           "classroom": store.get(s, "meta", "classroom"), "calendar": store.get(s, "meta", "calendar"),
+                           "snapshots": [days[d] for d in sorted(days, reverse=True)[:SNAPSHOTS]],
+                           "assignments": [{"id": k, **v} for k, v in store.collection(s, "assignments").items()]}
+    mail = {"summaries": config["summaries"], "status": store.get("parents", "meta", "sync_status") or {"sources": {}},
+            "messages": [{"id": k, **v} for k, v in store.collection("parents", "messages").items()] if config["summaries"] else []}
+    plans = store.get("parents", "meta", "family_calendar")
+    if config["family_calendar"] and plans:
+        mail["family"] = plans["events"]
+    return {"students": students, "mail": mail, "updating": updater.running()}
+
+
+def _word(body: dict, field: str, limit: int = 300) -> str:
+    value = body.get(field)
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise household.SetupError("Fill in every box first")
+    return value.strip()
+
+
+def connect(body: dict) -> dict:
+    """Try one connection, and save it only if it works."""
+    kind = body.get("kind")
+    if kind == "gmail":
+        address, password = household._email(_word(body, "address").lower()), _word(body, "password").replace(" ", "")
+        gmail.Mailbox(address, password).close()
+        keychain.store("gmail", password)
+    elif kind == "calendar":
+        address = family.check(_word(body, "address", 1000))
+        family.events(family.fetch(address), datetime.now(CHICAGO).date())
+        keychain.store("calendar", address)
+    elif kind == "gemini":
+        if body.get("agreed") is not True:
+            raise household.SetupError("Tick the box to agree first")
+        key = _word(body, "key")
+        runner.check_key(key)
+        keychain.store("gemini", key)
+    elif kind == "skyward":
+        kids, _ = household.build(body.get("settings") or {})
+        student = body.get("student")
+        if student not in kids or kids[student]["portal"] != "skyward":
+            raise household.SetupError("Choose which kid this sign-in is for")
+        name, saved = f"skyward-{student}", {"username": _word(body, "username"), "password": _word(body, "password")}
+        guard = SkywardGuard(appdir.HOME / f"{name}.json")
+        try:
+            skyward.check(saved, kids[student]["portalName"])
+        except skyward.AuthFailed:
+            raise household.SetupError("Skyward did not accept that username and password. Check them on Skyward’s own site before trying again: too many wrong tries can lock the account") from None
+        keychain.store(name, json.dumps(saved))
+        guard.reset()
+    else:
+        raise household.SetupError("Unknown connection")
+    return {"ok": True}
+
+
+def finish(body: dict) -> dict:
+    raw = body.get("settings") or {}
+    kids, config = household.build(raw)
+    missing = [w for w, need, name in (("Gmail", True, "gmail"), ("Google Calendar", config["family_calendar"], "calendar"), ("Gemini", config["summaries"], "gemini"))
+               if need and not keychain.has(name)]
+    missing += [f"{p['name']}’s Skyward" for k, p in kids.items() if p["portal"] == "skyward" and not keychain.has(f"skyward-{k}")]
+    if missing:
+        raise household.SetupError(f"Still to connect: {', '.join(missing)}")
+    before = household.load()[0] if settings() else {}
+    household.save(raw)
+    for kid in before.keys() - kids.keys():
+        keychain.delete(f"skyward-{kid}")
+    for name, wanted in (("calendar", config["family_calendar"]), ("gemini", config["summaries"])):
+        if not wanted:
+            keychain.delete(name)  # turned off: don't keep its key
+    updater.start()
+    return {"ok": True}
+
+
+def remove(body: dict) -> dict:
+    """Delete this family's passwords, settings and school data from the computer."""
+    if body.get("confirm") != "remove":
+        raise household.SetupError("Not confirmed")
+    if updater.running():
+        raise household.SetupError("An update is running. Try again in a few minutes")
+    for name in setup_state()["saved"]:
+        keychain.delete(name)
+    autostart.forget()
+    shutil.rmtree(appdir.HOME / "data", ignore_errors=True)
+    for pattern in ("*.json", "*.log*", "lock"):
+        for path in appdir.HOME.glob(pattern):
+            path.unlink(missing_ok=True)
+    threading.Timer(1, autostart.stop).start()
+    return {"ok": True}
+
+
+def guide(body: dict) -> dict:
+    kids, config = household.build(body.get("settings") or {})
+    return {"guides": guides.for_family({p["portal"] for p in kids.values()}, config["gmail"]),
+            "skyward": [{"id": k, "name": p["name"]} for k, p in kids.items() if p["portal"] == "skyward"]}
+
+
+def update(body: dict) -> dict:
+    household.load()
+    updater.start()
+    return {"ok": True}
+
+
+def leave(body: dict) -> dict:
+    """A newer copy is being installed."""
+    threading.Timer(0.3, autostart.stop).start()
+    return {"ok": True}
+
+
+GETS = {"/api/ping": lambda: {"app": NAME}, "/api/setup": setup_state, "/api/data": dashboard}
+POSTS = {"/api/connect": connect, "/api/finish": finish, "/api/remove": remove, "/api/guide": guide, "/api/update": update, "/api/quit": leave}
+OURS = (household.SetupError, gmail.GmailError, family.CalendarError, runner.ModelUnavailable, skyward.SkywardError, keychain.SecretUnavailable, skyward.parse.FormatChanged)
+
+
+class Handler(BaseHTTPRequestHandler):
+    web = ROOT / "web"
+    timeout = 120
+
+    def _allowed(self) -> bool:
+        """Only this computer's own page may talk to the app, whatever other sites the browser has open."""
+        port = self.server.server_address[1]
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host") in hosts and (origin is None or origin in {f"http://{h}" for h in hosts}) \
+            and self.headers.get("Sec-Fetch-Site", "none") in ("none", "same-origin")
+
+    def _send(self, code: int, body: bytes, kind: str = "application/json") -> None:
+        self.send_response(code)
+        for name, value in (("Content-Type", kind), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                            ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"),
+                            ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'")):
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _answer(self, work) -> None:
+        try:
+            code, reply = 200, work()
+        except OURS as problem:  # our own wording: safe and useful to show
+            code, reply = 400, {"error": str(problem)}
+        except Exception as problem:
+            log.error("%s: %s", self.path, type(problem).__name__)
+            code, reply = 500, {"error": "Something went wrong. Please try again."}
+        self._send(code, json.dumps(reply).encode())
+
+    def do_GET(self):
+        # A link from another site may open the page itself, but never the data.
+        path = self.path.split("?")[0]
+        if path in GETS:
+            return self._answer(GETS[path]) if self._allowed() else self._send(403, b"{}")
+        file = (self.web / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
+        if not file.is_relative_to(self.web.resolve()) or not file.is_file():
+            return self._send(404, b"Not found", "text/plain")
+        self._send(200, file.read_bytes(), TYPES.get(file.suffix, "application/octet-stream"))
+
+    def do_POST(self):
+        if not self._allowed() or self.headers.get("Origin") is None or self.headers.get("Content-Type") != "application/json" or self.path not in POSTS:
+            return self._send(403, b"{}")
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            body = json.loads(self.rfile.read(size)) if 0 < size <= MAX_BODY else {}
+            assert isinstance(body, dict)
+        except (ValueError, AssertionError):
+            return self._send(400, b"{}")
+        self._answer(lambda: POSTS[self.path](body))
+
+    def log_message(self, *args):
+        pass
+
+
+def make(port: int = PORT) -> ThreadingHTTPServer:
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+        allow_reuse_address = not appdir.WINDOWS  # on Windows this would let two copies share the port
+    return Server(("127.0.0.1", port), Handler)

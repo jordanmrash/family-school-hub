@@ -11,7 +11,6 @@ NOW = datetime(2026, 12, 13, 18, 30, tzinfo=CHICAGO)
 
 @pytest.fixture
 def state(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, "notify", lambda message: None)
     return RunState(tmp_path / "runs.json", ["18:30"])
 
 

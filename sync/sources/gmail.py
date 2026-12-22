@@ -1,14 +1,27 @@
-"""Read-only Gmail fetch of school emails, selected by sender (no label or filters needed)."""
-import base64
-import json
-from dataclasses import asdict, dataclass
+"""Read-only Gmail over IMAP, with an app password the family can turn off at any time.
+
+The mailbox is opened read-only: nothing is ever marked read, moved, sent or deleted.
+"""
+import email
+import email.policy
+import imaplib
+import re
+import time
+from dataclasses import dataclass
 
 import keychain
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
 from schools import SYSTEMS
 
-RETRIES = 7  # growing waits, long enough to outlast Google's per-minute limit
+HOST = "imap.gmail.com"
+BATCH = 200
+
+
+class GmailError(RuntimeError):
+    pass
+
+
+class GmailRejected(GmailError):
+    """Gmail refused the address or app password."""
 
 
 @dataclass
@@ -22,46 +35,88 @@ class Email:
     thread_id: str = ""
 
 
-def service():
-    creds = Credentials.from_authorized_user_info(json.loads(keychain.load("gmail-token")))
-    return build("gmail", "v1", credentials=creds, cache_discovery=False)
+def _hex(number) -> str:
+    return format(int(number), "x")  # the form Gmail uses in web addresses
 
 
-def _bodies(part, out):
-    data = part.get("body", {}).get("data")
-    kind = part.get("mimeType")
-    if data and kind in ("text/plain", "text/html") and not part.get("filename"):
-        out[kind] = out.get(kind, "") + base64.urlsafe_b64decode(data).decode("utf-8", "replace")
-    for child in part.get("parts", []):
-        _bodies(child, out)
+def parse(raw: bytes, facts: str) -> Email:
+    message = email.message_from_bytes(raw, policy=email.policy.default)
+    bodies = {"text/plain": "", "text/html": ""}
+    for part in message.walk():
+        if part.get_content_type() in bodies and not part.get_filename():
+            data = part.get_payload(decode=True) or b""
+            try:
+                bodies[part.get_content_type()] += data.decode(part.get_content_charset() or "utf-8", "replace")
+            except LookupError:
+                bodies[part.get_content_type()] += data.decode("utf-8", "replace")
+    when = imaplib.Internaldate2tuple(facts.encode())
+    return Email(_hex(re.search(r"X-GM-MSGID (\d+)", facts)[1]), str(message.get("From", "")), str(message.get("Subject", "")),
+                 int(time.mktime(when) * 1000), bodies["text/plain"], bodies["text/html"], _hex(re.search(r"X-GM-THRID (\d+)", facts)[1]))
+
+
+class Mailbox:
+    def __init__(self, address: str, password: str, connect=None):
+        self.uids: dict[str, str] = {}
+        try:
+            self.imap = (connect or (lambda: imaplib.IMAP4_SSL(HOST, timeout=60)))()
+        except OSError:
+            raise GmailError("Gmail could not be reached") from None
+        try:
+            self.imap.login(address, password.replace(" ", ""))
+        except imaplib.IMAP4.error:
+            raise GmailRejected("Gmail did not accept this address and app password") from None
+        self._ok(self.imap.select(f'"{self._all_mail()}"', readonly=True))
+
+    def _ok(self, answer):
+        if answer[0] != "OK":
+            raise GmailError("Gmail did not answer as expected")
+        return answer[1]
+
+    def _all_mail(self) -> str:
+        for line in self._ok(self.imap.list()):  # the folder's name depends on the account's language
+            if isinstance(line, bytes) and b"\\All" in line:
+                return line.decode().rsplit('"', 2)[1]
+        raise GmailError("Turn on “Show in IMAP” for All Mail in Gmail’s label settings")
+
+    def close(self) -> None:
+        try:
+            self.imap.logout()
+        except (OSError, imaplib.IMAP4.error):
+            pass
+
+    def search(self, words: str) -> list[str]:
+        quoted = '"' + words.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        uids, ids = (self._ok(self.imap.uid("SEARCH", "X-GM-RAW", quoted))[0] or b"").decode().split(), []
+        for start in range(0, len(uids), BATCH):
+            for line in self._ok(self.imap.uid("FETCH", ",".join(uids[start:start + BATCH]), "(UID X-GM-MSGID)")):
+                found = line.decode() if isinstance(line, bytes) else ""
+                number, uid = re.search(r"X-GM-MSGID (\d+)", found), re.search(r"\bUID (\d+)", found)
+                if number and uid:
+                    self.uids[_hex(number[1])] = uid[1]
+                    ids.append(_hex(number[1]))
+        return ids
+
+    def get(self, message_id: str) -> Email:
+        parts = self._ok(self.imap.uid("FETCH", self.uids[message_id], "(X-GM-MSGID X-GM-THRID INTERNALDATE BODY.PEEK[])"))
+        pair = next((p for p in parts if isinstance(p, tuple)), None)
+        if not pair:
+            raise GmailError("Gmail did not return an email")
+        return parse(pair[1], pair[0].decode() + " " + " ".join(p.decode() for p in parts if isinstance(p, bytes)))
+
+    def replied(self, thread_id: str, after) -> bool:
+        uids = (self._ok(self.imap.uid("SEARCH", "X-GM-THRID", str(int(thread_id, 16)), "X-GM-RAW", '"in:sent"'))[0] or b"").decode().split()
+        if not uids:
+            return False
+        dates = [imaplib.Internaldate2tuple(l) for l in self._ok(self.imap.uid("FETCH", ",".join(uids), "(INTERNALDATE)")) if isinstance(l, bytes)]
+        return any(d and time.mktime(d) > after.timestamp() for d in dates)
+
+
+def service(config: dict) -> Mailbox:
+    return Mailbox(config["gmail"], keychain.load("gmail"))
 
 
 def query(days: int, senders: list[str]) -> str:
     return f"newer_than:{days}d from:({' OR '.join(senders)})"
-
-
-def list_ids(api, days: int, senders: list[str] = (), search: str | None = None) -> list[str]:
-    ids, token = [], None
-    while True:
-        page = api.users().messages().list(userId="me", q=search or query(days, senders), pageToken=token,
-                                           maxResults=500).execute(num_retries=RETRIES)
-        ids += [m["id"] for m in page.get("messages", [])]
-        token = page.get("nextPageToken")
-        if not token:
-            return ids
-
-
-def get(api, message_id: str) -> Email:
-    raw = api.users().messages().get(userId="me", id=message_id, format="full").execute(num_retries=RETRIES)
-    headers = {h["name"].lower(): h["value"] for h in raw["payload"]["headers"]}
-    bodies = {}
-    _bodies(raw["payload"], bodies)
-    return Email(raw["id"], headers.get("from", ""), headers.get("subject", ""),
-                 int(raw["internalDate"]), bodies.get("text/plain", ""), bodies.get("text/html", ""), raw.get("threadId", ""))
-
-
-def to_dict(email: Email) -> dict:
-    return asdict(email)
 
 
 def _systems(students: dict) -> list[dict]:
@@ -83,11 +138,6 @@ def personal_search(days: int, students: dict, forwarders: list[str] = ()) -> st
     mine = f"((from:({domains}) -from:({automatic})) OR from:parentsquare.com)"  # Gmail reads "a -b OR c" as "a AND (-b OR c)"
     forwarded = [f"(from:{f} subject:(Fwd OR FW) ({domains} OR parentsquare.com))" for f in forwarders]
     return f'newer_than:{days}d ({" OR ".join([mine, *forwarded])}) -subject:("daily summary for" OR "weekly summary for")'
-
-
-def replied(api, thread_id: str, after) -> bool:
-    thread = api.users().threads().get(userId="me", id=thread_id, format="minimal").execute(num_retries=RETRIES)
-    return any("SENT" in m.get("labelIds", []) and int(m["internalDate"]) / 1000 > after.timestamp() for m in thread["messages"])
 
 
 def classroom_search(days: int, forwarders: list[str]) -> str:
