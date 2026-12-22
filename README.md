@@ -4,13 +4,21 @@ A private dashboard that one family runs on its own Mac or Windows PC: grades, m
 
 Works with OPRFHS (Skyward, Google Classroom) and District 97 (PowerSchool). Only OPRFHS and Brooks reports have been tried with real data.
 
-## Send it to a family
+> **Early version.** This is a personal project. It is not made or approved by OPRFHS, District 97, Google, Skyward or PowerSchool. It installs on Mac and Windows, but setup has not yet been completed with a real family's accounts, so expect problems. Always check grades and deadlines with the school, and check that your school allows a program to sign in to Skyward for you.
+
+## Download
+
+Get **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases), unzip it, and open `READ ME FIRST.txt`. Your computer will warn you before opening it, because the app has no paid developer certificate.
+
+If you turn on email summaries, teacher emails go to Google's free Gemini service, and Google may use them to improve its products. This is off unless you choose it.
+
+## Build it yourself
 
 ```bash
 ./package/build.sh
 ```
 
-Send `release/Family School Hub.zip`. `READ ME FIRST.txt` inside explains how to start. A setup page then asks for:
+This makes `release/Family School Hub.zip`. A setup page then asks for:
 
 1. Parents, number of kids, and each kid's name, grade and school
 2. Gmail address and an app password (read-only use)
@@ -40,3 +48,7 @@ npm --prefix frontend test
 `FAMILY_HUB_HOME=<empty folder> sync/.venv/bin/python sync/scripts/demo_data.py` creates an invented family to look at. Each push also installs the package on a clean Mac and Windows PC (`.github/workflows/install.yml`).
 
 Never commit real names, emails or school data.
+
+## License
+
+[MIT](LICENSE)
