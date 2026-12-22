@@ -67,7 +67,7 @@ The app holds back emails that mention topics such as health, counseling, specia
 - The program needs an OpenAI-compatible address (`/v1/chat/completions`).
 - The app refuses addresses on the public internet. Some programs also offer cloud models, so **pick a model that runs on your own computer**.
 - A slow computer may need several updates to get through the first month of email.
-- This is new and has been tested only with a pretend AI server so far. It isn't in version 0.2.0, so it will arrive in the next download.
+- You need version 0.3.0 or newer. This is new, and **hasn't been tried with a real AI program yet**.
 
 ## Get started
 
