@@ -1,0 +1,24 @@
+# Real school data: never commit
+fixtures/
+.debug/
+# Credentials
+client_secret*.json
+*service-account*.json
+*-key.json
+*firebase-adminsdk*.json
+# Build output
+.venv/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+.firebase/
+*.log
+.DS_Store
+# This Mac only
+.claude/
+*.tsbuildinfo
+# One family's settings and access rules
+family.json
+build/
+.firebaserc

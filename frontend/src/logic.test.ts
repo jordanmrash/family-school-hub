@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { attendanceDays, average, calendar, comingUp, courseName, freshness, kidKey, periods, personName, sortMail, sortMissing, termColumns, termName, trend, weekChange } from "./logic";
+import type { Assignment, CalEvent, ClassItem, Classroom, Course, Message, Snapshot, State, Status } from "./types";
+
+const course = (o: Partial<Course>): Course => ({ courseId: "c", name: "Art", teacher: "", period: "1", term: "Q2", grade: "B", percent: 80,
+  score: null, scoreMax: null, grades: {}, categories: [], ...o });
+const work = (o: Partial<Assignment>): Assignment => ({ id: "1", source: "s", courseId: "c", course: "Art", term: "Q2", title: "T", date: "2026-12-01",
+  category: "Homework", mark: null, points: null, possible: 10, counts: true, absent: null, status: "past_due", ...o });
+
+describe("sortMissing", () => {
+  const courses = [course({ categories: [{ name: "Tests", weight: 80, percent: 50 }, { name: "Homework", weight: 20, percent: 50 }] })];
+  it("separates this term from earlier terms and leaves out other statuses", () => {
+    const r = sortMissing([work({ id: "a" }), work({ id: "b", term: "Q1" }), work({ id: "c", status: "graded" })], courses);
+    expect([r.current.map(x => x.id), r.earlier.map(x => x.id)]).toEqual([["a"], ["b"]]);
+  });
+  it("puts the heaviest category first, then the most points", () => {
+    const r = sortMissing([work({ id: "small", possible: 2 }), work({ id: "big", possible: 20 }), work({ id: "test", possible: 5, category: "Tests" })], courses);
+    expect(r.current.map(x => x.id)).toEqual(["test", "big", "small"]);
+    expect(r.current[0].weight).toBe(80);
+  });
+});
+
+describe("attendanceDays", () => {
+  it("groups periods that share a note and drops A/B day letters", () => {
+    expect(attendanceDays([{ date: "2026-12-08", entries: [{ period: "1(A)", note: "ILL" }, { period: "2(A)", note: "ILL" }, { period: "6(A)", note: "UTC" }] }]))
+      .toEqual([{ date: "2026-12-08", notes: [{ note: "ILL", periods: ["1", "2"] }, { note: "UTC", periods: ["6"] }] }]);
+  });
+});
+
+describe("weekChange", () => {
+  const state = (courses: Course[], weekAgo: State["weekAgo"]) => ({ courses, weekAgo }) as State;
+  const before = (grade: string, percent: number | null) => ({ date: "2026-12-01", pastDue: 0, courses: { c: { grade, percent, score: null } } });
+  it("compares percentages when both exist", () => expect(weekChange(state([course({ percent: 82.5 })], before("B", 80)), "c")).toBe("+2.5 points this week"));
+  it("falls back to letters", () => expect(weekChange(state([course({ percent: null, grade: "B+" })], before("B", null)), "c")).toBe("was B last week"));
+  it("says nothing without history or change", () => {
+    expect(weekChange(state([course({})], null), "c")).toBeNull();
+    expect(weekChange(state([course({})], before("B", 80)), "c")).toBeNull();
+  });
+});
+
+describe("freshness", () => {
+  const status = (stale: boolean, last = "2026-12-13T18:31:00-06:00"): Status => ({ sources: { skyward: { lastAttempt: last, lastSuccess: last, error: stale ? "x" : null, stale } } });
+  it("is fine shortly after a good update", () => expect(freshness(status(false), new Date("2026-12-14T08:00:00-06:00")).ok).toBe(true));
+  it("warns and names the source when it failed", () => {
+    const r = freshness(status(true), new Date("2026-12-13T19:00:00-06:00"));
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain("Skyward");
+  });
+  it("warns when nothing has run for over 26 hours", () => expect(freshness(status(false), new Date("2026-12-15T08:00:00-06:00")).ok).toBe(false));
+  it("warns when a source has never worked", () => expect(freshness({ sources: {} }, new Date()).ok).toBe(false));
+});
+
+describe("names", () => {
+  it("softens all-caps course names but keeps numerals and WIN", () =>
+    expect(["FRESHMAN HEALTH", "MATH II A", "WIN 6", "Math 6", "PHYSICS-CHEMISTRY A"].map(courseName))
+      .toEqual(["Freshman Health", "Math II A", "WIN 6", "Math 6", "Physics-Chemistry A"]));
+  it("puts first names first", () => expect(["DOE-ROE, PAT", "Doe, Jane W", "JANE DOE"].map(personName)).toEqual(["Pat Doe-Roe", "Jane W Doe", "Jane Doe"]));
+});
+
+describe("sortMail", () => {
+  const now = new Date("2026-12-13T20:00:00-06:00");
+  const mail = (o: Partial<Message>): Message => ({ id: "m", student: "ava", summary: "S", action: "Reply", due: null, from: "Jane Doe", subject: "Club",
+    received: "2026-12-10T09:00:00-06:00", threadId: "t", mailbox: "a@example.com", replied: false, ...o });
+  const ids = (list: Message[]) => list.map(m => m.id);
+  it("shows one student's mail plus mail about both", () => {
+    const r = sortMail([mail({ id: "j" }), mail({ id: "s", student: "ben" }), mail({ id: "b", student: "both" })], "ava", now);
+    expect(ids(r.todo).sort()).toEqual(["b", "j"]);
+  });
+  it("lists dated requests first by date, then the newest", () => {
+    const r = sortMail([mail({ id: "old", received: "2026-12-08T09:00:00-06:00" }), mail({ id: "new" }), mail({ id: "late", due: "2026-12-20" }), mail({ id: "soon", due: "2026-12-13" })], "ava", now);
+    expect(ids(r.todo)).toEqual(["soon", "late", "new", "old"]);
+  });
+  it("moves answered, past and informational mail out of the to-do list", () => {
+    const r = sortMail([mail({ id: "answered", replied: true }), mail({ id: "past", due: "2026-12-12" }), mail({ id: "info", action: null }), mail({ id: "stale", received: "2026-11-20T09:00:00-06:00" })], "ava", now);
+    expect(ids(r.todo)).toEqual([]);
+    expect(r.rest).toHaveLength(4);
+  });
+});
+
+describe("comingUp", () => {
+  const now = new Date("2026-12-13T20:00:00-06:00");
+  const item = (o: Partial<ClassItem>): ClassItem => ({ course: "Art", title: "T", due: "2026-12-15", firstSeen: "2026-12-12", missing: false, ...o });
+  const doc = (o: Partial<Classroom>): Classroom => ({ asOf: "2026-12-12", items: [], posts: [], ...o });
+  it("lists work due today or later, soonest first, then undated work", () => {
+    const r = comingUp(doc({ items: [item({ title: "undated", due: null }), item({ title: "later" }), item({ title: "today", due: "2026-12-13" }), item({ title: "over", due: "2026-12-12" })] }), now);
+    expect([r.due.map(i => i.title), r.undated.map(i => i.title)]).toEqual([["today", "later"], ["undated"]]);
+  });
+  it("lists work Classroom calls missing separately", () => {
+    const r = comingUp(doc({ items: [item({ due: "2026-12-11", missing: true }), item({ missing: true })] }), now);
+    expect([r.due.length, r.notTurnedIn.length]).toEqual([0, 2]);
+  });
+  it("keeps a week of posts, newest first", () => {
+    const post = (posted: string) => ({ course: "Art", kind: "announcement", text: "x", posted });
+    expect(comingUp(doc({ posts: [post("2026-12-01"), post("2026-12-08"), post("2026-12-12")] }), now).posts.map(p => p.posted)).toEqual(["2026-12-12", "2026-12-08"]);
+  });
+  it("is out of date after four quiet days or when nothing has arrived", () => {
+    expect([comingUp(doc({}), now).late, comingUp(doc({ asOf: "2026-12-08" }), now).late, comingUp(null, now).late]).toEqual([false, true, true]);
+  });
+});
+
+describe("average and trend", () => {
+  const snap = (date: string, percents: (number | null)[], pastDue = 1): Snapshot =>
+    ({ date, pastDue, courses: Object.fromEntries(percents.map((percent, i) => [`c${i}`, { grade: "B", percent, score: null }])) });
+  it("averages only classes that have a percentage", () => {
+    expect(average([course({ percent: 80 }), course({ percent: 91 }), course({ percent: null })])).toBe(85.5);
+    expect(average([course({ percent: null })])).toBeNull();
+  });
+  it("gives the last 30 days, oldest first", () => {
+    const r = trend([snap("2026-12-13", [90, 80], 4), snap("2026-12-12", [null, 70]), snap("2026-11-01", [10])], "2026-12-13");
+    expect(r.map(p => [p.date, p.average, p.pastDue])).toEqual([["2026-12-12", 70, 1], ["2026-12-13", 85, 4]]);
+  });
+});
+
+describe("periods", () => {
+  it("orders classes by period and leaves out ones without a number", () => {
+    const r = periods([course({ name: "Art", period: "7(A)" }), course({ name: "Math", period: "2(A) 2(B)" }), course({ name: "Other", period: "CM(A)" })]);
+    expect(r.map(p => [p.period, p.days, p.course.name])).toEqual([[2, "A and B days", "Math"], [7, "A days", "Art"]]);
+  });
+  it("shows no day letters when the school sends none", () => expect(periods([course({ period: "3" })])[0].days).toBe(""));
+});
+
+describe("termColumns", () => {
+  it("lists every term in school-year order, semester after its quarters", () => {
+    expect(termColumns([course({ grades: { SM1: "B", Q2: "C", Q1: "A" } }), course({ grades: { Q1: "B" } })])).toEqual(["Q1", "Q2", "SM1"]);
+    expect(termColumns([course({ grades: { T2: "A", T1: "B" } })])).toEqual(["T1", "T2"]);
+  });
+  it("names terms in plain words", () => {
+    expect(["Q1", "SM1", "T2", "X9"].map(termName)).toEqual(["Quarter 1", "Semester 1", "Trimester 2", "X9"]);
+  });
+});
+
+describe("calendar", () => {
+  const ev = (o: Partial<CalEvent>): CalEvent => ({ date: "2026-12-16", end: null, time: null, title: "E", kind: "event", source: "D97", ...o });
+  const msg = (o: Partial<Message>): Message => ({ id: "m", student: "ava", summary: "", action: null, due: null, from: "Ms. Doe", subject: "", received: "2026-12-14T09:00:00-06:00",
+    threadId: "t", mailbox: "", replied: false, events: [], ...o });
+  const classroom: Classroom = { asOf: "2026-12-14", posts: [], items: [
+    { course: "Bio", title: "Lab report", due: "2026-12-17", firstSeen: "2026-12-10", missing: false },
+    { course: "Bio", title: "Late one", due: "2026-12-17", firstSeen: "2026-12-10", missing: true }] };
+  const today = "2026-12-15";
+
+  it("puts four weeks of school dates, due dates, email dates and family plans on their days, in time order", () => {
+    const days = calendar({ events: [ev({ title: "Concert", time: "7:00 PM" }), ev({ title: "Late arrival", kind: "schedule" }), ev({ date: "2027-01-20", title: "Too far" })],
+      classroom, messages: [msg({ events: [{ date: "2026-12-16", time: "3:30 PM", title: "Conference" }] }), msg({ student: "ben", events: [{ date: "2026-12-16", time: null, title: "Ben only" }] })],
+      family: [{ date: "2026-12-17", end: null, time: "6:00 PM", title: "Dinner" }] }, "ava", today);
+    expect(days.map(d => [d.date, d.items.map(i => `${i.kind}:${i.title}`)])).toEqual([
+      ["2026-12-16", ["schedule:Late arrival", "email:Conference", "event:Concert"]],
+      ["2026-12-17", ["due:Lab report", "family:Dinner"]]]);
+    expect(days[0].items[1].source).toBe("Ms. Doe");
+  });
+
+  it("keeps a closure that started earlier on today, with its end date", () => {
+    const days = calendar({ events: [ev({ date: "2026-12-10", end: "2026-12-18", title: "Break", kind: "closed" })], classroom: null, messages: [], family: [] }, "ava", today);
+    expect(days).toEqual([{ date: today, items: [expect.objectContaining({ title: "Break", end: "2026-12-18" })] }]);
+  });
+
+  it("can leave out clubs and activities", () => {
+    const input = { events: [ev({ kind: "activity", title: "Chess" }), ev({ title: "Concert" })], classroom: null, messages: [], family: [] };
+    expect(calendar(input, "ava", today, { activities: false })[0].items.map(i => i.title)).toEqual(["Concert"]);
+  });
+});
+
+describe("kidKey", () => {
+  const key = "a".repeat(20) + "-_B9" + "c".repeat(19);
+  it("reads the secret from a kid link and nothing else", () => {
+    expect(kidKey(`#k=${key}`)).toBe(key);
+    expect(kidKey("#k=short")).toBeNull();
+    expect(kidKey(`#k=${key}/../x`)).toBeNull();
+    expect(kidKey("")).toBeNull();
+  });
+});

@@ -1,0 +1,50 @@
+{
+  "parents": [
+    {
+      "name": "Pat",
+      "email": "pat.doe@example.com"
+    },
+    {
+      "name": "Kim",
+      "email": "kim@example.com"
+    }
+  ],
+  "students": [
+    {
+      "id": "ava",
+      "name": "Ava",
+      "alsoCalled": [
+        "Avery"
+      ],
+      "school": "oprfhs",
+      "grade": 10,
+      "portalName": "AVERY"
+    },
+    {
+      "id": "ben",
+      "name": "Ben",
+      "school": "julian",
+      "grade": 7,
+      "portalName": "Benjamin D."
+    },
+    {
+      "id": "cal",
+      "name": "Cal",
+      "school": "julian",
+      "grade": 6,
+      "portalName": "Calvin D."
+    }
+  ],
+  "runAt": [
+    "08:00",
+    "18:00"
+  ],
+  "forwarders": [
+    "kim@example.com"
+  ],
+  "familyCalendar": "Family Calendar",
+  "summaries": {
+    "url": "http://127.0.0.1:8000/v1",
+    "model": "name-of-a-local-model"
+  }
+}

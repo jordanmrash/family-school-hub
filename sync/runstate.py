@@ -1,0 +1,79 @@
+"""Local run state, kept outside the repository."""
+import json
+from datetime import datetime, time, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+STATE_DIR = Path.home() / "Library" / "Application Support" / "family-school-hub"
+
+
+class SkywardGuard:
+    """Stops using the saved password after 2 rejected sign-ins in a row, so the account isn't locked."""
+
+    LIMIT = 2
+
+    def __init__(self, path: Path = STATE_DIR / "skyward.json"):
+        self.path = path
+
+    def _failures(self) -> int:
+        if not self.path.exists():
+            return 0
+        try:
+            return int(json.loads(self.path.read_text())["auth_failures"])
+        except (ValueError, KeyError, TypeError):
+            return self.LIMIT  # unreadable state: stay safe and don't sign in
+
+    def _write(self, failures: int) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps({"auth_failures": failures}))
+
+    def allowed(self) -> bool:
+        return self._failures() < self.LIMIT
+
+    def auth_failed(self) -> None:
+        self._write(self._failures() + 1)
+
+    def succeeded(self) -> None:
+        self._write(0)
+
+    reset = succeeded
+
+
+CHICAGO = ZoneInfo("America/Chicago")
+
+
+def last_target(now: datetime, run_at: list[str]) -> datetime:
+    """The most recent scheduled run time, in Chicago time wherever the Mac is."""
+    local = now.astimezone(CHICAGO)
+    times = [datetime.combine(local.date() - timedelta(days=back), time.fromisoformat(at), CHICAGO)
+             for back in (0, 1) for at in run_at]
+    return max(t for t in times if t <= local)
+
+
+class RunState:
+    MAX_ATTEMPTS = 3
+
+    def __init__(self, path: Path = STATE_DIR / "runs.json", run_at: tuple | list = ("08:00", "18:00")):
+        self.path, self.run_at = path, run_at
+
+    def _read(self) -> dict:
+        try:
+            return json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def _attempts(self, source: str, now: datetime) -> dict:
+        target = last_target(now, self.run_at).isoformat()
+        entry = self._read().get(source, {})
+        return entry if entry.get("target") == target else {"target": target, "ok": False, "attempts": 0}
+
+    def due(self, source: str, now: datetime) -> bool:
+        entry = self._attempts(source, now)
+        return not entry["ok"] and entry["attempts"] < self.MAX_ATTEMPTS
+
+    def record(self, source: str, now: datetime, ok: bool, final: bool = False) -> None:
+        entry = self._attempts(source, now)
+        entry["ok"] = ok
+        entry["attempts"] = self.MAX_ATTEMPTS if final else entry["attempts"] + 1
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self._read() | {source: entry}))
