@@ -26,8 +26,8 @@ function Connect({ body, button, busy: busyText, saved, savedText, onSaved, chil
   return <form onSubmit={submit} className="space-y-4">{children}{error && <p role="alert" className="danger rounded-xl p-3 text-sm">{error}</p>}<button className={primary} disabled={busy || disabled}>{busy ? busyText : button}</button></form>;
 }
 
-type Step = "kids" | "gmail" | "emails" | "skyward" | "canvas" | "calendar" | "gemini" | "finish";
-const TITLES: Record<Step, string> = { kids: "Your family", gmail: "Connect Gmail", emails: "Turn on school emails", skyward: "Connect Skyward", canvas: "Connect Canvas", calendar: "Connect Google Calendar", gemini: "Teacher email summaries", finish: "Ready" };
+type Step = "kids" | "gmail" | "emails" | "skyward" | "canvas" | "calendar" | "summaries" | "finish";
+const TITLES: Record<Step, string> = { kids: "Your family", gmail: "Connect Gmail", emails: "Turn on school emails", skyward: "Connect Skyward", canvas: "Connect Canvas", calendar: "Connect Google Calendar", summaries: "Teacher email summaries", finish: "Ready" };
 
 export function Setup({ state, done, close }: { state: SetupState; done: () => void; close?: () => void }) {
   const [step, setStep] = useState<Step>("kids");
@@ -38,15 +38,16 @@ export function Setup({ state, done, close }: { state: SetupState; done: () => v
   const [saved, setSaved] = useState(new Set(state.saved));
   const [calendar, setCalendar] = useState(state.settings?.familyCalendar ?? false);
   const [summaries, setSummaries] = useState(state.settings?.summaries ?? false);
+  const [summarizer, setSummarizer] = useState(state.settings?.summarizer ?? "gemini");
   const [guide, setGuide] = useState<SetupGuide | null>(null);
   const [ticked, setTicked] = useState(new Set<string>());
   const [secret, setSecret] = useState(""), [agreed, setAgreed] = useState(false);
   const [error, setError] = useState(""), [removing, setRemoving] = useState<"" | "ask" | "gone">("");
 
-  const settings: Settings = { parents: parents.split(",").map(p => p.trim()).filter(Boolean), gmail: gmail.trim().toLowerCase(), summaries, familyCalendar: calendar, forwarders: state.settings?.forwarders ?? [],
+  const settings: Settings = { parents: parents.split(",").map(p => p.trim()).filter(Boolean), gmail: gmail.trim().toLowerCase(), summaries, summarizer, familyCalendar: calendar, forwarders: state.settings?.forwarders ?? [],
     students: kids.map(k => ({ ...k, firstName: k.firstName.trim(), lastName: k.lastName.trim(), nickname: k.nickname.trim() })) };
   const uses = (system: string) => kids.some(k => state.schools.find(s => s.id === k.school)?.system === system);
-  const steps: Step[] = ["kids", "gmail", "emails", ...(uses("oprfhs") ? ["skyward" as const] : []), ...(uses("d97") ? ["canvas" as const] : []), "calendar", "gemini", "finish"];
+  const steps: Step[] = ["kids", "gmail", "emails", ...(uses("oprfhs") ? ["skyward" as const] : []), ...(uses("d97") ? ["canvas" as const] : []), "calendar", "summaries", "finish"];
   const at = steps.indexOf(step), gmailReady = saved.has("gmail") && !!gmail && gmail === connected;
   const go = (to: Step) => { setSecret(""); setError(""); setStep(to); scrollTo(0, 0); };
   const keep = (name: string) => { setSaved(new Set(saved).add(name)); setSecret(""); };
@@ -59,7 +60,7 @@ export function Setup({ state, done, close }: { state: SetupState; done: () => v
     {at > 0 && <button type="button" className={plain} onClick={() => go(steps[at - 1])}>Back</button>}
     <button type="button" className={primary} disabled={(step === "gmail" && !gmailReady) || (step === "skyward" && !(guide?.skyward.length && guide.skyward.every(k => saved.has(`skyward-${k.id}`))))
       || (step === "canvas" && !guide?.canvas.every(k => !kids[k.index].canvas || saved.has(`canvas-${k.id}`)))
-      || (step === "calendar" && calendar && !saved.has("calendar")) || (step === "gemini" && summaries && !saved.has("gemini"))} onClick={() => go(steps[at + 1])}>Continue</button></div>;
+      || (step === "calendar" && calendar && !saved.has("calendar")) || (step === "summaries" && summaries && !saved.has(summarizer === "own" ? "own-ai" : "gemini"))} onClick={() => go(steps[at + 1])}>Continue</button></div>;
 
   if (removing === "gone") return <main className="min-h-screen flex items-center justify-center p-4"><div className="card p-8 max-w-md space-y-3"><h1 className="display text-2xl font-bold">Removed</h1>
     <p className="secondary text-sm">Your passwords, settings and school information are deleted from this computer, and the app no longer starts by itself. You can also delete the app password in your Google Account, and the folder you downloaded.</p></div></main>;
@@ -133,10 +134,16 @@ export function Setup({ state, done, close }: { state: SetupState; done: () => v
             <Field label="Secret address in iCal format" type="password" value={secret} onChange={e => setSecret(e.target.value)} hint="Read-only. Anyone with this address can see that calendar, so don’t share it. Google’s Reset button there turns it off." required />
           </Connect>}{next}</>}
 
-        {step === "gemini" && <>
-          <p className="secondary text-sm">Google’s Gemini can turn teacher emails into short summaries, with dates and anything you need to do. It’s optional and free. Everything else works without it.</p>
-          <label className="flex gap-3 items-center font-semibold text-sm"><input type="checkbox" className="w-4 h-4" checked={summaries} onChange={e => setSummaries(e.target.checked)} />Summarize teacher emails with Gemini</label>
-          {summaries && <Connect saved={saved.has("gemini")} savedText="Gemini is connected" button="Connect Gemini" busy="Checking…" disabled={!agreed} onSaved={() => keep("gemini")} body={() => ({ kind: "gemini", key: secret, agreed })}>
+        {step === "summaries" && <>
+          <p className="secondary text-sm">AI can turn teacher emails into short summaries, with dates and anything you need to do. It’s optional. Everything else works without it.</p>
+          <fieldset className="space-y-3"><legend className="sr-only">Who writes the summaries?</legend>
+            {([["", "No summaries", "You read teacher emails in Gmail as usual."], ["gemini", "Google Gemini", "Free and quick to set up. Teacher emails are sent to Google."],
+              ["own", "My own AI", "For AI you already run, such as Ollama or LM Studio. Emails stay on your own computer or network."]] as const).map(([id, name, about]) =>
+              <label key={id} className="flex gap-3 items-start text-sm"><input type="radio" name="summarizer" className="mt-0.5 w-4 h-4 shrink-0" checked={id ? summaries && summarizer === id : !summaries}
+                onChange={() => { setSecret(""); setSummaries(!!id); if (id) setSummarizer(id); }} /><span><span className="font-semibold">{name}</span><span className="block muted">{about}</span></span></label>)}
+          </fieldset>
+          {summaries && summarizer === "own" && <OwnAiForm saved={saved.has("own-ai")} onSaved={() => keep("own-ai")} />}
+          {summaries && summarizer === "gemini" && <Connect saved={saved.has("gemini")} savedText="Gemini is connected" button="Connect Gemini" busy="Checking…" disabled={!agreed} onSaved={() => keep("gemini")} body={() => ({ kind: "gemini", key: secret, agreed })}>
             <div className="warning rounded-xl p-4 text-sm space-y-2"><p className="font-bold flex gap-2 items-center"><TriangleAlert className="w-4 h-4 shrink-0" aria-hidden />Before you turn this on</p>
               <ul className="list-disc pl-5 space-y-1"><li>The text of teacher emails is sent to Google, along with parents’ first names and your kids’ names, grades and schools.</li><li>On the free tier, Google may use it to improve its products, and people at Google may read it. Google asks people not to send sensitive or personal information this way.</li>
                 <li>The app holds back emails that mention topics such as health, counseling, special education or discipline. It looks for certain words, so it can miss some.</li></ul>
@@ -146,7 +153,7 @@ export function Setup({ state, done, close }: { state: SetupState; done: () => v
           </Connect>}{next}</>}
 
         {step === "finish" && <>
-          <ul className="space-y-2 text-sm">{[`${kids.map(k => k.nickname || k.firstName).join(", ")}`, `School emails from ${gmail}`, ...(kids.some(k => k.canvas) && uses("d97") ? ["Upcoming work from Canvas"] : []), calendar ? "Your Google Calendar is shown" : "School calendars only", summaries ? "Teacher emails summarized by Gemini" : "No email summaries"].map(t => <li key={t} className="flex gap-2 items-center"><Check className="w-4 h-4 shrink-0" aria-hidden />{t}</li>)}</ul>
+          <ul className="space-y-2 text-sm">{[`${kids.map(k => k.nickname || k.firstName).join(", ")}`, `School emails from ${gmail}`, ...(kids.some(k => k.canvas) && uses("d97") ? ["Upcoming work from Canvas"] : []), calendar ? "Your Google Calendar is shown" : "School calendars only", summaries ? `Teacher emails summarized by ${summarizer === "own" ? "your own AI" : "Gemini"}` : "No email summaries"].map(t => <li key={t} className="flex gap-2 items-center"><Check className="w-4 h-4 shrink-0" aria-hidden />{t}</li>)}</ul>
           <p className="secondary text-sm">The app updates around 8 AM and 6 PM whenever this computer is on and online, and catches up if it was asleep. The first update can take several minutes.</p>
           {error && <p role="alert" className="danger rounded-xl p-3 text-sm">{error}</p>}
           <div className="flex gap-3"><button className={plain} onClick={() => go(steps[at - 1])}>Back</button><button className={primary} onClick={() => finish(settings).then(done, e => setError(e.message))}>Save and update</button></div></>}
@@ -158,6 +165,18 @@ export function Setup({ state, done, close }: { state: SetupState; done: () => v
         : <button className="underline muted" onClick={() => setRemoving("ask")}>Remove this app and its data</button>}</section>}
     </main>
   );
+}
+
+function OwnAiForm({ saved, onSaved }: { saved: boolean; onSaved: () => void }) {
+  const [address, setAddress] = useState("http://localhost:11434"), [model, setModel] = useState(""), [key, setKey] = useState("");
+  return <Connect saved={saved} savedText="Your own AI is connected" button="Connect my AI" busy="Trying it out… this can take a few minutes" onSaved={() => { setKey(""); onSaved(); }} body={() => ({ kind: "own-ai", address, model, key })}>
+    <Steps items={["Start your AI program and its local server. It needs to offer an OpenAI-compatible address, as Ollama, LM Studio, llama.cpp and oMLX do.",
+      "Pick a model that runs on your own computer. Some programs also list cloud models, which would send your emails to another company.", "Enter the details below. The app tries it with a made-up email."]} />
+    <Field label="Address" value={address} onChange={e => setAddress(e.target.value)} hint="Ollama usually uses http://localhost:11434 and LM Studio http://localhost:1234. It has to be on this computer or your own network." required />
+    <Field label="Model name" value={model} onChange={e => setModel(e.target.value)} hint="Exactly as your AI program shows it. If you leave this blank, the app looks up what’s there." />
+    <Field label="API key (optional)" type="password" value={key} onChange={e => setKey(e.target.value)} hint="Only if your AI program asks for one." />
+    <p className="text-xs muted">The AI has to be running at 8 AM and 6 PM. Emails about private topics are summarized too, because they stay on your own computer or network.</p>
+  </Connect>;
 }
 
 function CanvasForm({ kid, on, setOn, settings, saved, onSaved }: { kid: { id: string; name: string }; on: boolean; setOn: (on: boolean) => void; settings: Settings; saved: boolean; onSaved: () => void }) {

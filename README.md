@@ -39,7 +39,7 @@ flowchart TB
         app["Family School Hub<br/>checks twice a day"] --> data[("Saved here only")]
         data --> page["Your dashboard"]
     end
-    app <-. "teacher emails out,<br/>summaries back" .-> gemini["Google Gemini<br/>only if you turn it on"]
+    app <-. "teacher emails out,<br/>summaries back" .-> ai["Google Gemini or your own AI<br/>only if you turn it on"]
 ```
 
 - **It only reads.** It never sends email, turns in work or changes anything at school.
@@ -49,9 +49,25 @@ flowchart TB
 
 ### If you turn on email summaries
 
-They're off unless you choose them. Turning them on sends the text of teacher emails to Google's free Gemini service, along with parents' first names and your kids' names, grades and schools. Google may use this to improve its products, and people at Google may read it.
+They're off unless you choose them. You can pick who writes them:
 
-The app holds back emails that mention topics such as health, counseling, special education or discipline. **It looks for certain words, so it can miss some.** If that worries you, leave summaries off. Everything else still works.
+| | Google Gemini | Your own AI |
+|---|---|---|
+| Where teacher emails go | To Google | Nowhere: they stay on your computer or home network |
+| Cost | Free | Free, if you already run AI at home |
+| Emails about private topics | Held back, as described below | Summarized too |
+| What you need | A free key from Google | A program such as Ollama, LM Studio, llama.cpp or oMLX, running at 8 AM and 6 PM |
+
+**Gemini** sends the text of teacher emails to Google's free Gemini service, along with parents' first names and your kids' names, grades and schools. Google may use this to improve its products, and people at Google may read it.
+
+The app holds back emails that mention topics such as health, counseling, special education or discipline. **It looks for certain words, so it can miss some.** If that worries you, use your own AI or leave summaries off. Everything else still works.
+
+**Your own AI** is for people who already run AI models at home. In setup, choose **My own AI** and enter its address, such as `http://localhost:11434` for Ollama or `http://localhost:1234` for LM Studio. The app tries it with a made-up email before saving it.
+
+- The program needs an OpenAI-compatible address (`/v1/chat/completions`).
+- The app refuses addresses on the public internet. Some programs also offer cloud models, so **pick a model that runs on your own computer**.
+- A slow computer may need several updates to get through the first month of email.
+- This is new and has been tested only with a pretend AI server so far. It isn't in version 0.2.0, so it will arrive in the next download.
 
 ## Get started
 
@@ -100,7 +116,7 @@ To remove the app, open the dashboard and choose **Settings**, then **Remove thi
 - `sync/app.py`, `sync/server.py`: the background program and local web page.
 - `sync/main.py`: one update, due at 8 AM and 6 PM Chicago time. It waits for internet and catches up after sleep.
 - `sync/sources/`: Gmail (IMAP), Skyward (hidden Chrome or Edge), Canvas (calendar link), Google Calendar and school calendars.
-- `sync/llm/runner.py`: Gemini summaries and the private-topic filter.
+- `sync/llm/runner.py`: summaries from Gemini or the family's own AI, and the private-topic filter for Gemini.
 - `sync/schools.py`, `sync/guides.py`: supported schools and the daily-email instructions.
 - `frontend/`: the dashboard and setup page.
 - `package/`: the Mac and Windows starters.

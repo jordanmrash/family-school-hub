@@ -1,7 +1,7 @@
 import type { Mail, StudentData, StudentId } from "./types";
 
 export interface Kid { firstName: string; lastName: string; nickname: string; school: string; grade: number | ""; canvas?: boolean }
-export interface Settings { parents: string[]; students: Kid[]; gmail: string; summaries: boolean; familyCalendar: boolean; forwarders: string[] }
+export interface Settings { parents: string[]; students: Kid[]; gmail: string; summaries: boolean; summarizer?: "gemini" | "own"; familyCalendar: boolean; forwarders: string[] }
 export interface School { id: string; name: string; system: string; tested: boolean }
 export interface SetupState { settings: Settings | null; saved: string[]; updating: boolean; schools: School[] }
 export interface Guide { id: string; title: string; needed: boolean; steps: string[]; why: string }

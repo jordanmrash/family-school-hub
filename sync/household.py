@@ -71,8 +71,11 @@ def build(raw: dict) -> tuple[dict, dict]:
     names = [(p["system"], p["portalName"].lower()) for p in students.values()]
     if len(set(names)) < len(names):
         raise SetupError("Two kids at the same school have the same name, so their reports can’t be told apart")
+    summarizer = raw.get("summarizer", "gemini")
+    if summarizer not in ("gemini", "own"):
+        raise SetupError("Choose which AI writes the summaries")
     return students, {
-        "parents": parents, "gmail": _email(raw.get("gmail")), "run_at": ["08:00", "18:00"], "email_days": 7, "first_run_days": 30,
+        "summarizer": summarizer, "parents": parents, "gmail": _email(raw.get("gmail")), "run_at": ["08:00", "18:00"], "email_days": 7, "first_run_days": 30,
         "summaries": raw.get("summaries") is True, "family_calendar": raw.get("familyCalendar") is True,
         "classroom_forwarders": [_email(e) for e in raw.get("forwarders", [])]}
 

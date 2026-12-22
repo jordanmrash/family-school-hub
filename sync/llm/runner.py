@@ -1,15 +1,20 @@
-"""Summaries of teacher email from Google's Gemini API. Text in, checked JSON out.
+"""Summaries of teacher email, from Google's Gemini API or the family's own AI. Text in, checked JSON out.
 
-Used only if the parent agreed: on the free tier, Google may use what is sent to improve its products and
-people may review it. Emails that look private are never sent. The model gets no tools, so an email that
-tries to give it instructions can at worst produce a bad summary.
+Gemini is used only if the parent agreed: on the free tier, Google may use what is sent to improve its products
+and people may review it. Emails that mention certain private topics are not sent to it. The family's own AI must
+be on this computer or their own network. The model gets no tools, so an email that tries to give it instructions
+can at worst produce a bad summary.
 """
+import ipaddress
 import json
 import re
+import socket
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from types import SimpleNamespace
 from datetime import date, datetime, timedelta
 
 import keychain
@@ -19,6 +24,9 @@ URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")  # the next one is used if Google retires the first
 PAUSE = 2.5  # seconds between emails, under the free tier's per-minute limit
 TIMEOUT = 90
+OWN_TIMEOUT = 180  # a home computer can be much slower than Google
+OWN_BUDGET = 6 * 60  # then stop, so the calendars still get their turn; the rest wait for the next try
+_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")  # private addresses between a family's own devices
 PRIVATE = re.compile(
     r"\bIEPs?\b|\b504\b|special ed|counsel|psycholog|psychiatr|social work|therap|mental health|suicid|self.harm|anxiety|depress|diagnos|medicat|"
     r"medical|hospital|allerg|disciplin|suspen|detention|bully|harass|incident|custody|divorce|DCFS|police|abuse", re.I)
@@ -40,9 +48,16 @@ class Ai:
     schema: dict
     url: str = URL
     pause: float = PAUSE
+    models: tuple = MODELS
+    own: bool = False
+    stop: float | None = None  # when to leave the rest for later
 
 
 def ai(config: dict, students: dict) -> Ai:
+    if config["summarizer"] == "own":
+        saved = json.loads(keychain.load("own-ai"))
+        return Ai(saved["key"], prompt(config["parents"], students), schema(students), own_address(saved["address"]), 0,
+                  (saved["model"],), True, time.monotonic() + OWN_BUDGET)
     return Ai(keychain.load("gemini"), prompt(config["parents"], students), schema(students))
 
 
@@ -122,8 +137,99 @@ def _check(content: str, received: date, students: list) -> dict:
     return reply
 
 
+def _at_home(ip: str) -> bool:
+    address = ipaddress.ip_address(ip.split("%")[0])
+    return address.is_loopback or address.is_private or (address.version == 4 and address in _TAILSCALE)
+
+
+def own_address(typed: str) -> str:
+    """Tidy the address of the family's own AI. Refuses the public internet, so emails can't leave home by mistake."""
+    typed = typed.strip()
+    try:
+        parts = urllib.parse.urlsplit(typed if "://" in typed else f"http://{typed}")
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        host = None
+    if not host or parts.scheme not in ("http", "https") or "@" in parts.netloc or parts.query or parts.fragment:
+        raise ModelUnavailable("That isn’t an address this app can use. It looks like http://localhost:11434")
+    try:
+        found = {item[4][0] for item in socket.getaddrinfo(host, port or 80, type=socket.SOCK_STREAM)}
+    except (OSError, UnicodeError):
+        raise ModelUnavailable("Your AI’s address could not be found. Check it for typing mistakes, and that the computer it runs on is on") from None
+    if not found or not all(_at_home(ip) for ip in found):
+        raise ModelUnavailable("That address is on the public internet. Your own AI has to be on this computer or your own network")
+    path = parts.path.rstrip("/").removesuffix("/chat/completions")
+    return f"{parts.scheme}://{parts.netloc}{path or '/v1'}"
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None  # never pass an email on to another address
+
+
+_home = urllib.request.build_opener(urllib.request.ProxyHandler({}), _Stay)  # and never through a proxy
+
+
+def _ask_own(ai: Ai, path: str, body: dict | None = None) -> dict:
+    headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {ai.key}"} if ai.key else {})
+    request = urllib.request.Request(f"{ai.url}/{path}", None if body is None else json.dumps(body).encode(), headers)
+    with _home.open(request, timeout=OWN_TIMEOUT if body else 10) as response:
+        return json.load(response)
+
+
+def _own_models(ai: Ai) -> list[str]:
+    try:
+        return [str(m["id"])[:100] for m in _ask_own(ai, "models")["data"]][:12]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def _post_own(ai: Ai, body: dict, form: dict) -> dict:
+    """Servers differ in which extra settings they accept, so ask again without them if one refuses."""
+    for extra in ({"chat_template_kwargs": {"enable_thinking": False}, "response_format": form}, {"response_format": form}, {}):
+        try:
+            return _ask_own(ai, "chat/completions", {"model": ai.models[0]} | body | extra)
+        except urllib.error.HTTPError as error:
+            if error.code in (400, 422):
+                continue
+            if error.code == 404:
+                names = _own_models(ai)
+                raise ModelUnavailable(f"Your AI doesn’t have a model called {ai.models[0]}. It has: {', '.join(names)}" if names
+                                       else "Your AI’s address or model name isn’t right") from None
+            raise ModelUnavailable("Your AI did not accept the key" if error.code in (401, 403) else "Your AI had a problem") from None
+        except TimeoutError:
+            raise BadReply("your AI took too long") from None
+        except (OSError, ValueError):
+            raise ModelUnavailable("Your AI did not answer. Check that it’s running") from None
+    raise BadReply("your AI did not accept the request")
+
+
+def _only_json(reply) -> str:
+    """Some models think out loud or add a sentence around the answer."""
+    text = str(reply or "").rsplit("</think>", 1)[-1]
+    return text[text.find("{"):text.rfind("}") + 1]
+
+
+def check_own(address: str, model: str, key: str) -> dict:
+    """Try an invented email. Returns what to save."""
+    trial = Ai(key, prompt([{"name": "Pat"}], {"child": {"name": "Robin", "alsoCalled": [], "grade": 5, "described": "Example School"}}),
+               schema({"child": {}}), own_address(address), 0, (model,), True)
+    if not model:
+        names = _own_models(trial)
+        if len(names) != 1:
+            raise ModelUnavailable(f"Type the name of the model to use. Your AI has: {', '.join(names)}" if names else
+                                   "Your AI did not list any models. Check that it’s running and the key is right, then type the model’s name")
+        trial.models = (names[0],)
+    example = SimpleNamespace(sender="Example School <office@example.com>", subject="Picture day", received_ms=int(time.time() * 1000))
+    try:
+        summarize(example, "Picture day is next week. Please send back the order form by Friday.", trial)
+    except BadReply:
+        raise ModelUnavailable("Your AI answered, but too slowly or not in the form this app needs. Try a different model") from None
+    return {"address": trial.url, "model": trial.models[0], "key": key}
+
+
 def _post(ai: Ai, body: dict) -> dict:
-    for model in MODELS:
+    for model in ai.models:
         request = urllib.request.Request(f"{ai.url}/chat/completions", data=json.dumps({"model": model} | body).encode(),
                                          headers={"Content-Type": "application/json", "Authorization": f"Bearer {ai.key}"})
         try:
@@ -146,16 +252,18 @@ def check_key(key: str) -> None:
 
 
 def summarize(mail, text: str, ai: Ai) -> dict:
-    if PRIVATE.search(f"{mail.subject}\n{text}"):
+    if ai.stop is not None and time.monotonic() > ai.stop:
+        raise ModelUnavailable("Your AI is still working through your emails; the rest will be summarized next time")
+    if not ai.own and PRIVATE.search(f"{mail.subject}\n{text}"):
         return {"student": "both", "summary": NOT_SENT, "action": None, "due": None, "events": []}
     received = datetime.fromtimestamp(mail.received_ms / 1000, CHICAGO)
     email = f"Received: {received:%A, %B %d, %Y}\nFrom: {mail.sender}\nSubject: {mail.subject}\n\n{text[:MAX_INPUT]}"
     time.sleep(ai.pause)
-    answer = _post(ai, {"temperature": 0, "max_tokens": 3000, "reasoning_effort": "low",
-                        "messages": [{"role": "system", "content": ai.prompt}, {"role": "user", "content": f"<email>\n{email}\n</email>"}],
-                        "response_format": {"type": "json_schema", "json_schema": {"name": "summary", "strict": True, "schema": ai.schema}}})
+    body = {"temperature": 0, "max_tokens": 3000, "messages": [{"role": "system", "content": ai.prompt}, {"role": "user", "content": f"<email>\n{email}\n</email>"}]}
+    form = {"type": "json_schema", "json_schema": {"name": "summary", "strict": True, "schema": ai.schema}}
+    answer = _post_own(ai, body, form) if ai.own else _post(ai, body | {"reasoning_effort": "low", "response_format": form})
     try:
         reply = answer["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError):
         raise BadReply("no reply") from None
-    return _check(reply, received.date(), ai.schema["properties"]["student"]["enum"])
+    return _check(_only_json(reply) if ai.own else reply, received.date(), ai.schema["properties"]["student"]["enum"])

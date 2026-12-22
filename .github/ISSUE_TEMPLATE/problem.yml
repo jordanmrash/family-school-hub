@@ -16,7 +16,7 @@ body:
     id: where
     attributes:
       label: Where did it go wrong?
-      options: [Installing or opening the app, Connecting Gmail, Turning on school emails, Connecting Skyward, Connecting Google Calendar, Connecting Gemini, The first update, Something on the dashboard, Something else]
+      options: [Installing or opening the app, Connecting Gmail, Turning on school emails, Connecting Skyward, Connecting Google Calendar, Connecting Gemini or my own AI, The first update, Something on the dashboard, Something else]
     validations: { required: true }
   - type: dropdown
     id: school

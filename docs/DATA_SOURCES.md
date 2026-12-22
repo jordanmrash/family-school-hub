@@ -33,6 +33,6 @@ This is how the original dashboard, which this app is based on, gets its informa
 | Canvas | Log in | Script that reads each kid's private Canvas calendar link (optional, and not yet tried with a real account). Canvas announcements and messages can also come by email |
 | Gmail | Read-only Google permission | Read-only, with a Gmail app password |
 | Google Calendar | Read-only Google permission | The calendar's private iCal address (optional) |
-| Email summaries | Written by an AI model on the parent's own computer | Written by Google Gemini, only if you turn it on |
+| Email summaries | Written by an AI model on the parent's own computer | Written by Google Gemini or by your own AI at home, only if you turn it on |
 
 The setup page shows how to turn on each daily email. The [README](../README.md) explains where your information goes and which schools have been tried.

@@ -38,8 +38,11 @@ YOUR INFORMATION
   who sent you this app cannot see any of it.
 - Passwords are kept in the Mac Keychain or encrypted by Windows.
 - The app only reads. It never sends email or changes anything at school.
-- Email summaries are optional. If you turn them on, teacher emails and your
-  kids' names, grades and schools are sent to Google's free Gemini service, and Google may use them to improve its products.
+- Email summaries are optional. If you choose Google's free Gemini service,
+  teacher emails and your kids' names, grades and schools are sent to Google,
+  and Google may use them to improve its products. If you already run AI at
+  home, such as Ollama or LM Studio, you can use that instead, and the emails
+  stay on your own computer or network.
 - Check that your school allows a program to sign in to Skyward for you.
 
 TO REMOVE IT

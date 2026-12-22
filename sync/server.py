@@ -62,7 +62,7 @@ def settings() -> dict | None:
 
 def setup_state() -> dict:
     """What the setup page needs. Says which secrets are saved, never what they are."""
-    names = ["gmail", "calendar", "gemini", "skyward"]
+    names = ["gmail", "calendar", "gemini", "own-ai", "skyward"]
     raw = settings()
     kids = household.load()[0] if raw else {}
     names += [f"skyward-{k}" for k, p in kids.items() if p["portal"] == "skyward"]
@@ -124,6 +124,9 @@ def connect(body: dict) -> dict:
         key = _word(body, "key")
         runner.check_key(key)
         keychain.store("gemini", key)
+    elif kind == "own-ai":
+        model, key = (str(body.get(f) or "").strip()[:300] for f in ("model", "key"))
+        keychain.store("own-ai", json.dumps(runner.check_own(_word(body, "address"), model, key)))
     elif kind == "skyward":
         kids, _ = household.build(body.get("settings") or {})
         student = body.get("student")
@@ -145,7 +148,8 @@ def connect(body: dict) -> dict:
 def finish(body: dict) -> dict:
     raw = body.get("settings") or {}
     kids, config = household.build(raw)
-    missing = [w for w, need, name in (("Gmail", True, "gmail"), ("Google Calendar", config["family_calendar"], "calendar"), ("Gemini", config["summaries"], "gemini"))
+    gemini, own = (config["summaries"] and config["summarizer"] == choice for choice in ("gemini", "own"))
+    missing = [w for w, need, name in (("Gmail", True, "gmail"), ("Google Calendar", config["family_calendar"], "calendar"), ("Gemini", gemini, "gemini"), ("Your own AI", own, "own-ai"))
                if need and not keychain.has(name)]
     missing += [f"{p['name']}’s Skyward" for k, p in kids.items() if p["portal"] == "skyward" and not keychain.has(f"skyward-{k}")]
     missing += [f"{p['name']}’s Canvas" for k, p in kids.items() if p["canvas"] and not keychain.has(f"canvas-{k}")]
@@ -158,7 +162,7 @@ def finish(body: dict) -> dict:
     for kid in before.keys() | kids.keys():
         if not kids.get(kid, {}).get("canvas"):
             keychain.delete(f"canvas-{kid}")
-    for name, wanted in (("calendar", config["family_calendar"]), ("gemini", config["summaries"])):
+    for name, wanted in (("calendar", config["family_calendar"]), ("gemini", gemini), ("own-ai", own)):
         if not wanted:
             keychain.delete(name)  # turned off: don't keep its key
     updater.start()
