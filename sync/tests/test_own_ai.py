@@ -32,7 +32,7 @@ def own():
             self.wfile.write(json.dumps(body).encode())
 
         def do_GET(self):
-            self._send(200, {"data": [{"id": m} for m in Model.models]}) if self.path == "/v1/models" else self._send(404, {})
+            self._send(200, {"data": [m if isinstance(m, dict) else {"id": m} for m in Model.models]}) if self.path == "/v1/models" else self._send(404, {})
 
         def do_POST(self):
             Model.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))) | {"path": self.path})
@@ -106,6 +106,17 @@ def test_a_blank_model_uses_the_only_one_or_asks(own):
     own.models = ["one", "two"]
     with pytest.raises(runner.ModelUnavailable, match="one, two"):
         runner.check_own(own.address, "", "")
+
+
+CLOUD = [{"id": "fireworks.kimi", "recipe": "cloud"}, {"id": "gpt-x", "owned_by": "remote"}, {"id": "glm:cloud"}, {"id": "gpt-oss:120b-cloud"}]
+
+
+@pytest.mark.parametrize("entry", CLOUD, ids=lambda e: e["id"])
+def test_a_model_that_runs_at_a_company_is_refused_before_anything_is_sent(own, entry):
+    own.models, own.reply = ["small", entry], json.dumps(GOOD | {"student": "both"})
+    with pytest.raises(runner.ModelUnavailable, match="another company"):
+        runner.check_own(own.address, entry["id"], "")
+    assert own.seen == [] and runner.check_own(own.address, "", "")["model"] == "small"
 
 
 def test_a_wrong_model_name_lists_the_real_ones(own):

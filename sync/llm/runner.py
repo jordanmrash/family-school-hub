@@ -32,6 +32,7 @@ PRIVATE = re.compile(
     r"medical|hospital|allerg|disciplin|suspen|detention|bully|harass|incident|custody|divorce|DCFS|police|abuse", re.I)
 NOT_SENT = "This email may cover a private topic, so it wasn’t sent to Gemini. Please open it in Gmail."
 MAX_INPUT = 14000
+OWN_INPUT = 6000  # characters: Ollama gives most computers a window of only 4,000 tokens, shared with the instructions and answer
 LIMITS = {"summary": 600, "action": 250}
 FIELDS = ("student", "summary", "action", "due", "events")
 RULES = """summary: one to three short, plain sentences with the key facts, dates, times and places. If it touches on health, special education, counseling or an incident between students, say only the general topic, without details.
@@ -177,16 +178,25 @@ def _ask_own(ai: Ai, path: str, body: dict | None = None) -> dict:
         return json.load(response)
 
 
-def _own_models(ai: Ai) -> list[str]:
+def in_the_cloud(model: dict) -> bool:
+    """Some home AI programs also list models that run at a company. This is how Lemonade, Jan and Ollama mark them."""
+    return model.get("recipe") == "cloud" or model.get("owned_by") == "remote" or bool(re.search("[:-]cloud$", str(model["id"])))
+
+
+def _own_list(ai: Ai) -> list[dict]:
     try:
-        return [str(m["id"])[:100] for m in _ask_own(ai, "models")["data"]][:12]
+        return [m for m in _ask_own(ai, "models")["data"] if m["id"]]
     except (OSError, ValueError, KeyError, TypeError):
         return []
 
 
+def _own_models(ai: Ai) -> list[str]:
+    return [str(m["id"])[:100] for m in _own_list(ai) if not in_the_cloud(m)][:12]
+
+
 def _post_own(ai: Ai, body: dict, form: dict) -> dict:
     """Servers differ in which extra settings they accept, so ask again without them if one refuses."""
-    for extra in ({"chat_template_kwargs": {"enable_thinking": False}, "response_format": form}, {"response_format": form}, {}):
+    for extra in ({"chat_template_kwargs": {"enable_thinking": False}, "reasoning_effort": "none", "response_format": form}, {"response_format": form}, {}):
         try:
             return _ask_own(ai, "chat/completions", {"model": ai.models[0]} | body | extra)
         except urllib.error.HTTPError as error:
@@ -220,6 +230,8 @@ def check_own(address: str, model: str, key: str) -> dict:
             raise ModelUnavailable(f"Type the name of the model to use. Your AI has: {', '.join(names)}" if names else
                                    "Your AI did not list any models. Check that it’s running and the key is right, then type the model’s name")
         trial.models = (names[0],)
+    if in_the_cloud({"id": model}) or any(m["id"] == model and in_the_cloud(m) for m in _own_list(trial)):
+        raise ModelUnavailable("That model runs at another company, so your emails would leave home. Choose one that runs on your own computer")
     example = SimpleNamespace(sender="Example School <office@example.com>", subject="Picture day", received_ms=int(time.time() * 1000))
     try:
         summarize(example, "Picture day is next week. Please send back the order form by Friday.", trial)
@@ -257,7 +269,7 @@ def summarize(mail, text: str, ai: Ai) -> dict:
     if not ai.own and PRIVATE.search(f"{mail.subject}\n{text}"):
         return {"student": "both", "summary": NOT_SENT, "action": None, "due": None, "events": []}
     received = datetime.fromtimestamp(mail.received_ms / 1000, CHICAGO)
-    email = f"Received: {received:%A, %B %d, %Y}\nFrom: {mail.sender}\nSubject: {mail.subject}\n\n{text[:MAX_INPUT]}"
+    email = f"Received: {received:%A, %B %d, %Y}\nFrom: {mail.sender}\nSubject: {mail.subject}\n\n{text[:OWN_INPUT if ai.own else MAX_INPUT]}"
     time.sleep(ai.pause)
     body = {"temperature": 0, "max_tokens": 3000, "messages": [{"role": "system", "content": ai.prompt}, {"role": "user", "content": f"<email>\n{email}\n</email>"}]}
     form = {"type": "json_schema", "json_schema": {"name": "summary", "strict": True, "schema": ai.schema}}

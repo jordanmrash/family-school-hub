@@ -12,6 +12,7 @@ from pathlib import Path
 import appdir
 import autostart
 import guides
+import hardware
 import household
 import keychain
 from llm import runner
@@ -205,7 +206,7 @@ def leave(body: dict) -> dict:
     return {"ok": True}
 
 
-GETS = {"/api/ping": lambda: {"app": NAME}, "/api/setup": setup_state, "/api/data": dashboard}
+GETS = {"/api/ping": lambda: {"app": NAME}, "/api/setup": setup_state, "/api/data": dashboard, "/api/hardware": lambda: hardware.check()}
 POSTS = {"/api/connect": connect, "/api/finish": finish, "/api/remove": remove, "/api/guide": guide, "/api/update": update, "/api/quit": leave}
 OURS = (household.SetupError, gmail.GmailError, family.CalendarError, canvas.CanvasError, runner.ModelUnavailable, skyward.SkywardError, keychain.SecretUnavailable, skyward.parse.FormatChanged)
 

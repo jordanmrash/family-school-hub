@@ -40,9 +40,9 @@ YOUR INFORMATION
 - The app only reads. It never sends email or changes anything at school.
 - Email summaries are optional. If you choose Google's free Gemini service,
   teacher emails and your kids' names, grades and schools are sent to Google,
-  and Google may use them to improve its products. If you already run AI at
-  home, such as Ollama or LM Studio, you can use that instead, and the emails
-  stay on your own computer or network.
+  and Google may use them to improve its products. You can use AI that
+  runs on your own computer instead, and the emails stay at home. The setup
+  page can check whether your computer is a good fit.
 - Check that your school allows a program to sign in to Skyward for you.
 
 TO REMOVE IT
