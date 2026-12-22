@@ -1,0 +1,12 @@
+name: Suggest an idea
+description: A feature or school you'd like to see.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "**This is public.** Please leave out names, grades and other private information."
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help your family?
+    validations: { required: true }

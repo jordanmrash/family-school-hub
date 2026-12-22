@@ -1,53 +1,129 @@
 # Family School Hub
 
-A private dashboard that one family runs on its own Mac or Windows PC: grades, missing work, attendance, school calendars, their Google Calendar and, optionally, Gemini summaries of teacher email. Nothing is shared between families, and whoever sends the app can't see anyone's information.
+**See what each kid is missing, what's due and how grades are changing, all in one place.**
 
-Works with OPRFHS (Skyward, Google Classroom) and District 97 (PowerSchool). Only OPRFHS and Brooks reports have been tried with real data.
+Schools spread this across PowerSchool, Skyward, Google Classroom, email and several calendars. Family School Hub gathers it twice a day and shows it on one private page on your own computer.
 
-> **Early version.** This is a personal project. It is not made or approved by OPRFHS, District 97, Google, Skyward or PowerSchool. It installs on Mac and Windows, but setup has not yet been completed with a real family's accounts, so expect problems. Always check grades and deadlines with the school, and check that your school allows a program to sign in to Skyward for you.
+It's for parents with kids at **Oak Park and River Forest High School (OPRFHS)** or in **Oak Park District 97**. It's free and needs no typed commands.
 
-## Download
+![The dashboard for an invented student: overall average, past-due work, upcoming work, and a grade for each class](docs/images/dashboard.jpg)
 
-Get **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases), unzip it, and open `READ ME FIRST.txt`. Your computer will warn you before opening it, because the app has no paid developer certificate.
+*Every picture here shows an invented family.*
 
-If you turn on email summaries, teacher emails go to Google's free Gemini service, and Google may use them to improve its products. This is off unless you choose it.
+> [!IMPORTANT]
+> **This is an early version.** It installs on Mac and Windows, but nobody has completed setup with a real family's accounts yet, so expect problems. It's a personal project, not made or approved by OPRFHS, District 97, Google, Skyward or PowerSchool. Always check grades and deadlines with the school.
 
-## Build it yourself
+## What you can see
 
-```bash
-./package/build.sh
+- **Missing and upcoming work** for each kid
+- **Grades and trends**, including earlier terms and what changed this week
+- **Attendance notes** from the last 30 days
+- **One calendar** with school events, due dates and, if you like, your own Google Calendar
+- **Short summaries of teacher emails**, with anything you need to do (optional)
+
+What appears depends on the school. District 97 grades are letters only, and its upcoming work isn't available yet.
+
+| Calendar | Teacher email summaries |
+|---|---|
+| ![Four weeks of school events, due dates and family plans](docs/images/calendar.jpg) | ![Summaries of teacher emails, with one that needs a reply](docs/images/messages.jpg) |
+
+## Where your information goes
+
+```mermaid
+flowchart LR
+    subgraph sources["What it reads"]
+        gmail["School emails<br/>in your Gmail"]
+        skyward["Skyward<br/>grades"]
+        calendars["School calendars and<br/>your Google Calendar"]
+    end
+    subgraph computer["Your computer"]
+        app["Family School Hub<br/>twice a day"]
+        data[("Saved here only")]
+        page["Your dashboard"]
+    end
+    gemini["Google Gemini<br/>only if you turn it on"]
+
+    gmail --> app
+    skyward --> app
+    calendars --> app
+    app --> data --> page
+    app -. "teacher emails" .-> gemini
+    gemini -. "summaries" .-> app
 ```
 
-This makes `release/Family School Hub.zip`. A setup page then asks for:
+- **It only reads.** It never sends email, turns in work or changes anything at school.
+- **Your school information and settings are saved only on your computer.** The person who gave you the app can't see them.
+- **Passwords** are kept in the Mac Keychain or encrypted by Windows. Your Gmail app password is used only to sign in to Gmail, and your Skyward password only to sign in to Skyward.
+- **The dashboard opens only on that computer,** at `http://localhost:47800`. There's no phone access.
 
-1. Parents, number of kids, and each kid's name, grade and school
-2. Gmail address and an app password (read-only use)
-3. Each school service to be switched to daily emails, with instructions
-4. Skyward sign-in, for kids at OPRFHS
-5. Google Calendar's private iCal address (optional)
-6. A free Gemini API key (optional, after a privacy notice)
+### If you turn on email summaries
 
-## How it works
+They're off unless you choose them. Turning them on sends the text of teacher emails to Google's free Gemini service, along with parents' first names and your kids' names, grades and schools. Google may use this to improve its products, and people at Google may read it.
 
-- `sync/app.py`, `server.py`: background program and the page at http://localhost:47800, open to this computer only.
+The app holds back emails that mention topics such as health, counseling, special education or discipline. **It looks for certain words, so it can miss some.** If that worries you, leave summaries off. Everything else still works.
+
+## Get started
+
+You'll need about 20 minutes and:
+
+- A Mac or Windows PC that's usually on around 8 AM or 6 PM
+- The Gmail account your school emails go to, with 2-Step Verification turned on
+- For kids at OPRFHS: their Skyward sign-in, and Google Chrome or Microsoft Edge
+
+1. Download **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases).
+2. Unzip it and open `READ ME FIRST.txt`.
+3. Follow the setup page that opens in your browser. It also shows you how to turn on each school's daily emails.
+
+Your computer will show a security warning first, because the app doesn't have a paid developer certificate. `READ ME FIRST.txt` explains how to continue.
+
+Before connecting Skyward, check that your school allows a program to sign in for you.
+
+![The first setup page, which asks for parents' names and each kid's name, grade and school](docs/images/setup.jpg)
+
+## What works where
+
+| School | Grades come from | Tried with real school reports? |
+|---|---|---|
+| OPRFHS | Skyward, plus Google Classroom for upcoming work | Yes |
+| Brooks Middle School | PowerSchool emails | Yes |
+| Julian Middle School and the D97 elementary schools | PowerSchool emails | Not yet |
+
+Two kids at OPRFHS each need their own Skyward sign-in, so their grades can't be mixed up.
+
+## Get help
+
+[Report a problem](https://github.com/jordanmrash/family-school-hub/issues/new/choose). **Reports are public, so never include names, grades, emails, passwords or screenshots of your dashboard.** For a security problem, follow [the private steps](SECURITY.md) instead.
+
+To remove the app, open the dashboard and choose **Settings**, then **Remove this app and its data**.
+
+## For developers
+
+<details>
+<summary>How the code is organized, built and tested</summary>
+
+- `sync/app.py`, `sync/server.py`: the background program and local web page.
 - `sync/main.py`: one update, due at 8 AM and 6 PM Chicago time. It waits for internet and catches up after sleep.
-- `sync/sources/`: Gmail (IMAP), Skyward (hidden Chrome or Edge), Google Calendar, school calendars.
-- `sync/llm/runner.py`: Gemini free tier. Emails that mention private topics are never sent.
-- `sync/schools.py`, `guides.py`: supported schools and the daily-email instructions.
+- `sync/sources/`: Gmail (IMAP), Skyward (hidden Chrome or Edge), Google Calendar and school calendars.
+- `sync/llm/runner.py`: Gemini summaries and the private-topic filter.
+- `sync/schools.py`, `sync/guides.py`: supported schools and the daily-email instructions.
 - `frontend/`: the dashboard and setup page.
+- `package/`: the Mac and Windows starters.
 
-Data, settings and logs live in `~/Library/Application Support/FamilySchoolHubApp` or `%LOCALAPPDATA%\FamilySchoolHubApp`. Passwords are in the Mac Keychain, or encrypted by Windows for that user.
+Data and settings live in `~/Library/Application Support/FamilySchoolHubApp` or `%LOCALAPPDATA%\FamilySchoolHubApp`.
 
-## Checks
+You need [uv](https://docs.astral.sh/uv/) and Node.js.
 
 ```bash
-cd sync && uv run python -m pytest
+npm --prefix frontend ci
+(cd sync && uv sync && uv run python -m pytest)
 npm --prefix frontend test
+./package/build.sh                                      # makes the zip, on a Mac
+sync/.venv/bin/python sync/scripts/screenshots.py       # retakes the pictures above
 ```
 
-`FAMILY_HUB_HOME=<empty folder> sync/.venv/bin/python sync/scripts/demo_data.py` creates an invented family to look at. Each push also installs the package on a clean Mac and Windows PC (`.github/workflows/install.yml`).
+Each push also installs the package on a clean Mac and a clean Windows PC. Use invented people in tests, and never commit real names, emails or school data.
 
-Never commit real names, emails or school data.
+</details>
 
 ## License
 

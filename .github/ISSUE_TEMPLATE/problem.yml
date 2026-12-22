@@ -1,0 +1,39 @@
+name: Something isn't working
+description: Tell us what went wrong. No technical knowledge needed.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This report is public.** Please leave out names, grades, email addresses, passwords, keys, and any screenshot of your dashboard or school emails.
+  - type: dropdown
+    id: computer
+    attributes:
+      label: What kind of computer?
+      options: [Mac, Windows]
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it go wrong?
+      options: [Installing or opening the app, Connecting Gmail, Turning on school emails, Connecting Skyward, Connecting Google Calendar, Connecting Gemini, The first update, Something on the dashboard, Something else]
+    validations: { required: true }
+  - type: dropdown
+    id: school
+    attributes:
+      label: Which school system is it about?
+      options: [OPRFHS, District 97, Both, Not about a school]
+    validations: { required: true }
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Include the exact message you saw, with any names or email addresses removed.
+    validations: { required: true }
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed names, grades, email addresses, passwords and other private information.
+          required: true
