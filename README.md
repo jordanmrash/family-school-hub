@@ -30,25 +30,15 @@ What appears depends on the school. District 97 grades are letters only, and its
 ## Where your information goes
 
 ```mermaid
-flowchart LR
-    subgraph sources["What it reads"]
-        gmail["School emails<br/>in your Gmail"]
-        skyward["Skyward<br/>grades"]
-        calendars["School calendars and<br/>your Google Calendar"]
-    end
+flowchart TB
+    gmail["School emails<br/>in your Gmail"] --> app
+    skyward["Skyward grades"] --> app
+    calendars["School calendars and<br/>your Google Calendar"] --> app
     subgraph computer["Your computer"]
-        app["Family School Hub<br/>twice a day"]
-        data[("Saved here only")]
-        page["Your dashboard"]
+        app["Family School Hub<br/>checks twice a day"] --> data[("Saved here only")]
+        data --> page["Your dashboard"]
     end
-    gemini["Google Gemini<br/>only if you turn it on"]
-
-    gmail --> app
-    skyward --> app
-    calendars --> app
-    app --> data --> page
-    app -. "teacher emails" .-> gemini
-    gemini -. "summaries" .-> app
+    app <-. "teacher emails out,<br/>summaries back" .-> gemini["Google Gemini<br/>only if you turn it on"]
 ```
 
 - **It only reads.** It never sends email, turns in work or changes anything at school.
