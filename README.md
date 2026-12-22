@@ -80,6 +80,8 @@ Before connecting Skyward, check that your school allows a program to sign in fo
 | Brooks Middle School | PowerSchool emails | Yes |
 | Julian Middle School and the D97 elementary schools | PowerSchool emails | Not yet |
 
+[Where the information comes from](docs/DATA_SOURCES.md) lists every source and whether it arrives by script or by email.
+
 Canvas is new and **hasn't been tried with a real account yet**. It shows when work is due, not whether it was turned in.
 
 Two kids at OPRFHS each need their own Skyward sign-in, and two kids in District 97 each need the Canvas link from their own account, so their information can't be mixed up.
