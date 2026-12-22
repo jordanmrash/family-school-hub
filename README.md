@@ -82,6 +82,8 @@ You'll need about 20 minutes and:
 2. Unzip it and open `READ ME FIRST.txt`.
 3. Follow the setup page that opens in your browser. It also shows you how to turn on each school's daily emails.
 
+No account with a school service yet? [School services](docs/SCHOOL_SERVICES.md) explains what each one is, how to sign up and which settings to choose.
+
 Your computer will show a security warning first, because the app doesn't have a paid developer certificate. `READ ME FIRST.txt` explains how to continue.
 
 Before connecting Skyward, check that your school allows a program to sign in for you.
@@ -94,7 +96,8 @@ Before connecting Skyward, check that your school allows a program to sign in fo
 |---|---|---|
 | OPRFHS | Skyward, plus Google Classroom for upcoming work | Yes |
 | Brooks Middle School | PowerSchool emails | Yes |
-| Julian Middle School and the D97 elementary schools | PowerSchool emails | Not yet |
+| Julian Middle School | PowerSchool emails | Not yet |
+| D97 elementary schools | PowerSchool emails, **if your school gives parents an account**. District 97 describes them only for middle schools | Not yet |
 
 [Where the information comes from](docs/DATA_SOURCES.md) lists every source and whether it arrives by script or by email.
 

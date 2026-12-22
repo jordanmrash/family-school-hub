@@ -35,4 +35,4 @@ This is how the original dashboard, which this app is based on, gets its informa
 | Google Calendar | Read-only Google permission | The calendar's private iCal address (optional) |
 | Email summaries | Written by an AI model on the parent's own computer | Written by Google Gemini or by your own AI at home, only if you turn it on |
 
-The setup page shows how to turn on each daily email. The [README](../README.md) explains where your information goes and which schools have been tried.
+[School services](SCHOOL_SERVICES.md) explains how to sign up for each one and turn on its emails. The [README](../README.md) explains where your information goes and which schools have been tried.
