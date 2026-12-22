@@ -11,7 +11,7 @@ from store import merge
 
 def uses(students: dict) -> dict:
     """Which sources each page depends on."""
-    kids = {s: ("gmail", "calendar", *(("skyward",) if p["portal"] == "skyward" else ())) for s, p in students.items()}
+    kids = {s: ("gmail", "calendar", *(("skyward",) if p["portal"] == "skyward" else ()), *(("canvas",) if p.get("canvas") else ())) for s, p in students.items()}
     return kids | {"parents": ("summaries", "family")}
 
 
@@ -135,6 +135,11 @@ def save_classroom(store, found: ClassroomResult, now) -> None:
         store.write(student, "meta", {"classroom": {
             "asOf": doc["asOf"], "items": [i for i in items.values() if (i["due"] or i["firstSeen"]) >= oldest],
             "posts": [p for p in posts.values() if (p["posted"] or doc["asOf"]) >= oldest]}})
+
+
+def save_canvas(store, student: str, work: list[dict], now) -> None:
+    """Canvas sends everything that is coming up each time, so the new list replaces the old one."""
+    store.write(student, "meta", {"canvas": {"asOf": _today(now), "posts": [], "items": [w | {"firstSeen": _today(now), "missing": False} for w in work]}})
 
 
 def save_skyward(store, student: str, book: dict, now) -> None:

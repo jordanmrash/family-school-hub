@@ -1,7 +1,7 @@
 import { Award, CircleAlert, Clock, UserCheck, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { AverageTrend } from "../charts";
-import { average, comingUp, courseName, day, personName, periods, sortMail, sortMissing, todayIso, weekChange } from "../logic";
+import { average, comingUp, courseName, day, personName, periods, sortMail, sortMissing, todayIso, upcomingFrom, weekChange } from "../logic";
 import type { Go } from "../StudentPage";
 import type { Mail, StudentData, StudentId } from "../types";
 import { Card, CardButton, color, Empty, IconBox, Pill, Source, type Tone } from "../ui";
@@ -25,7 +25,7 @@ export function Snapshot({ id, data, mail, go }: { id: StudentId; data: StudentD
   const week = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 86400_000).toISOString().slice(0, 10), soon = next.due.filter(i => i.due! <= week);
   const messages = mail ? sortMail(mail.messages, id, now) : null, latest = messages ? [...messages.todo, ...messages.rest].slice(0, 2) : [];
   const source = state.profile.source ?? "School";
-  const noWork = state.profile.upcoming === "canvas" ? "Canvas isn’t connected yet" : classroom ? `Last Classroom email: ${day(classroom.asOf)}` : "Waiting for Classroom emails";
+  const from = upcomingFrom(state.profile.upcoming, classroom);
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -37,7 +37,7 @@ export function Snapshot({ id, data, mail, go }: { id: StudentId; data: StudentD
           value={<span style={missing.length ? { color: "var(--danger)" } : undefined}>{missing.length}</span>}
           aside={<Pill tone={missing.length ? "danger" : "positive"}>{missing.length ? "Needs action" : "All clear"}</Pill>} note="Marked missing this term" />
         <Stat label="Upcoming (7 days)" icon={Clock} tone="warning" onClick={() => go("assignments", { status: "upcoming" })} value={next.late ? "–" : soon.length}
-          aside={!next.late && <span className="text-xs secondary font-medium">due this week</span>} note={next.late ? noWork : "From Google Classroom"} />
+          aside={!next.late && <span className="text-xs secondary font-medium">due this week</span>} note={next.late ? from.waiting : `From ${from.name}`} />
         <Stat label="Attendance (30 days)" icon={UserCheck} tone="positive" onClick={() => go("grades")} value={state.attendance.length}
           aside={<span className="text-xs secondary font-medium">{state.attendance.length === 1 ? "day" : "days"} with a note</span>} note="Notes aren’t always absences" />
       </div>
@@ -80,9 +80,9 @@ export function Snapshot({ id, data, mail, go }: { id: StudentId; data: StudentD
             </> : <Empty>Nothing is marked missing this term.</Empty>}
             <h3 className="label muted mt-5 mb-2">Coming up</h3>
             {next.due.length > 0 ? <ul className="space-y-2">{next.due.slice(0, 3).map(i => (
-              <li key={i.course + i.title} className="subtle p-3"><div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold leading-snug min-w-0 break-words">{i.title}</p><Source name="Classroom" /></div>
+              <li key={i.course + i.title} className="subtle p-3"><div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold leading-snug min-w-0 break-words">{i.title}</p><Source name={from.short} /></div>
                 <p className="text-xs muted mt-1">{i.course} • Due {day(i.due!, "long")}</p></li>))}</ul>
-              : <p className="text-xs secondary">{next.late ? `${noWork}.` : "Nothing due is listed."}</p>}
+              : <p className="text-xs secondary">{next.late ? `${from.waiting}.` : "Nothing due is listed."}</p>}
           </Card>
           <Card title="Class Schedule" aside={<CardButton onClick={() => go("schedule")}>View all</CardButton>}>
             <ul className="space-y-2">{periods(state.courses).slice(0, 4).map(p => (

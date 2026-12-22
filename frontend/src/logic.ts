@@ -1,7 +1,7 @@
 import type { Assignment, AttendanceDay, CalEvent, Classroom, Course, FamilyEvent, Message, Snapshot, State, Status, StudentId } from "./types";
 
 const ZONE = "America/Chicago";
-const SOURCE_NAMES: Record<string, string> = { skyward: "Skyward", gmail: "School email", summaries: "Teacher email", calendar: "School calendar", family: "Family calendar" };
+const SOURCE_NAMES: Record<string, string> = { skyward: "Skyward", canvas: "Canvas", gmail: "School email", summaries: "Teacher email", calendar: "School calendar", family: "Family calendar" };
 const STALE_AFTER_MS = 26 * 3600_000;
 
 const ASK_DAYS = 14; // a request with no date stops being a to-do after this
@@ -55,6 +55,13 @@ export function comingUp(classroom: Classroom | null, now: Date) {
 
 export const day = (iso: string, style: "short" | "long" = "short") =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", ...(style === "long" && { weekday: "short" }) });
+
+/** Where a school's upcoming work comes from, and what to say when there is none to show. */
+export function upcomingFrom(kind: "classroom" | "canvas" | undefined, doc: Classroom | null) {
+  return kind === "canvas"
+    ? { name: "Canvas", short: "Canvas", waiting: doc ? `Canvas last read ${day(doc.asOf)}` : "Canvas isn’t connected yet" }
+    : { name: "Google Classroom", short: "Classroom", waiting: doc ? `Last Classroom email: ${day(doc.asOf)}` : "Waiting for Classroom emails" };
+}
 
 /** "FRESHMAN HEALTH" → "Freshman Health", keeping Roman numerals and section letters. */
 export const courseName = (name: string) =>

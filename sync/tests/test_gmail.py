@@ -70,3 +70,9 @@ def test_daily_sync_asks_only_for_report_senders():
 def test_staff_search_only_covers_the_familys_schools():
     search = gmail.personal_search(7, {"a": {"system": "d97"}})
     assert "from:(op97.org)" in search and "oprfhs" not in search
+
+
+def test_canvas_messages_are_read_only_where_the_school_uses_canvas():
+    assert "from:instructure.com" in gmail.personal_search(7, {"a": {"system": "d97"}})
+    assert "instructure" not in gmail.personal_search(7, {"a": {"system": "oprfhs"}})
+    assert "instructure.com" in gmail.personal_search(7, {"a": {"system": "d97"}}, ["pat@example.com"]).split("pat@example.com")[1]

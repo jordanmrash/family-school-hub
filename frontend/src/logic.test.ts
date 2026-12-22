@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attendanceDays, average, calendar, comingUp, courseName, freshness, googleLink, periods, personName, sortMail, sortMissing, termColumns, termName, trend, weekChange } from "./logic";
+import { attendanceDays, average, calendar, comingUp, courseName, freshness, googleLink, periods, personName, sortMail, sortMissing, termColumns, termName, trend, upcomingFrom, weekChange } from "./logic";
 import type { Assignment, CalEvent, ClassItem, Classroom, Course, Message, Snapshot, State, Status } from "./types";
 
 const course = (o: Partial<Course>): Course => ({ courseId: "c", name: "Art", teacher: "", period: "1", term: "Q2", grade: "B", percent: 80,
@@ -167,4 +167,14 @@ describe("googleLink", () => {
     expect(dates({ title: "Late", time: "11:30 PM", end: null })).toBe("20261231T233000/20261231T235900");
   });
   it("keeps odd titles inside the title", () => expect(new URL(googleLink({ title: "A&dates=1 #x", time: null, end: null }, "2026-12-31")).searchParams.get("text")).toBe("A&dates=1 #x"));
+});
+
+describe("upcomingFrom", () => {
+  const doc: Classroom = { asOf: "2026-12-14", items: [], posts: [] };
+  it("names the place upcoming work comes from and why it may be missing", () => {
+    expect(upcomingFrom("canvas", null)).toEqual({ name: "Canvas", short: "Canvas", waiting: "Canvas isn’t connected yet" });
+    expect(upcomingFrom("canvas", doc).waiting).toBe("Canvas last read Dec 14");
+    expect(upcomingFrom("classroom", null)).toEqual({ name: "Google Classroom", short: "Classroom", waiting: "Waiting for Classroom emails" });
+    expect(upcomingFrom(undefined, doc).waiting).toBe("Last Classroom email: Dec 14");
+  });
 });

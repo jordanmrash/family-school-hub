@@ -1,6 +1,6 @@
 import { BookOpen, CalendarClock, Clock, House, Mail, Sparkles, Star, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { CAL_DAYS, calendar, day, googleLink, todayIso, type CalKind } from "../logic";
+import { CAL_DAYS, calendar, day, googleLink, todayIso, upcomingFrom, type CalKind } from "../logic";
 import type { Mail as MailData, StudentData, StudentId } from "../types";
 import { Card, Empty } from "../ui";
 
@@ -19,7 +19,7 @@ export function Calendar({ id, data, mail }: { id: StudentId; data: StudentData;
   const clubs = events.filter(e => e.kind === "activity").length;
   const weeks = [0, 7, 14, 21, 28].map(n => monday(new Date(Date.parse(`${today}T12:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)))
     .filter((w, i, all) => all.indexOf(w) === i && w <= new Date(Date.parse(`${today}T12:00:00Z`) + (CAL_DAYS - 1) * 86400_000).toISOString().slice(0, 10));
-  const sources = [data.calendar && [...new Set(events.map(e => e.source))].join(" and ") + " calendar", data.classroom && "Google Classroom",
+  const sources = [data.calendar && [...new Set(events.map(e => e.source))].join(" and ") + " calendar", data.classroom && upcomingFrom(data.state.profile.upcoming, data.classroom).name,
     mail?.summaries && "teacher email", mail?.family && "your family calendar"].filter(Boolean).join(", ");
   return (
     <div className="space-y-6">

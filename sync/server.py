@@ -17,7 +17,7 @@ import keychain
 from llm import runner
 from runstate import CHICAGO, SkywardGuard
 from schools import SCHOOLS
-from sources import family, gmail, skyward
+from sources import canvas, family, gmail, skyward
 from store.local import Local
 
 PORT = 47800
@@ -66,6 +66,7 @@ def setup_state() -> dict:
     raw = settings()
     kids = household.load()[0] if raw else {}
     names += [f"skyward-{k}" for k, p in kids.items() if p["portal"] == "skyward"]
+    names += [f"canvas-{k}" for k, p in kids.items() if p["upcoming"] == "canvas"]
     return {"settings": raw, "saved": [n for n in names if keychain.has(n)], "updating": updater.running(),
             "schools": [{"id": k, "name": s["name"], "system": s["system"], "tested": s["tested"]} for k, s in SCHOOLS.items()]}
 
@@ -73,12 +74,12 @@ def setup_state() -> dict:
 def dashboard() -> dict:
     store, (kids, config) = Local(), household.load()
     students = {}
-    for s in kids:
+    for s, profile in kids.items():
         state = store.get(s, "meta", "current_state")
         if state:
             days = store.collection(s, "daily_snapshots")
             students[s] = {"state": state, "status": store.get(s, "meta", "sync_status") or {"sources": {}},
-                           "classroom": store.get(s, "meta", "classroom"), "calendar": store.get(s, "meta", "calendar"),
+                           "classroom": store.get(s, "meta", "canvas" if profile["canvas"] else "classroom"), "calendar": store.get(s, "meta", "calendar"),
                            "snapshots": [days[d] for d in sorted(days, reverse=True)[:SNAPSHOTS]],
                            "assignments": [{"id": k, **v} for k, v in store.collection(s, "assignments").items()]}
     mail = {"summaries": config["summaries"], "status": store.get("parents", "meta", "sync_status") or {"sources": {}},
@@ -107,6 +108,16 @@ def connect(body: dict) -> dict:
         address = family.check(_word(body, "address", 1000))
         family.events(family.fetch(address), datetime.now(CHICAGO).date())
         keychain.store("calendar", address)
+    elif kind == "canvas":
+        kids, _ = household.build(body.get("settings") or {})
+        student, address = body.get("student"), canvas.check(_word(body, "address", 1000))
+        if student not in kids or kids[student]["upcoming"] != "canvas":
+            raise household.SetupError("Choose which kid this link is for")
+        for other, profile in kids.items():
+            if other != student and keychain.has(f"canvas-{other}") and keychain.load(f"canvas-{other}") == address:
+                raise household.SetupError(f"This link is already used for {profile['name']}. Each kid needs the link from their own Canvas account")
+        canvas.work(canvas.fetch(address), datetime.now(CHICAGO).date())
+        keychain.store(f"canvas-{student}", address)
     elif kind == "gemini":
         if body.get("agreed") is not True:
             raise household.SetupError("Tick the box to agree first")
@@ -137,12 +148,16 @@ def finish(body: dict) -> dict:
     missing = [w for w, need, name in (("Gmail", True, "gmail"), ("Google Calendar", config["family_calendar"], "calendar"), ("Gemini", config["summaries"], "gemini"))
                if need and not keychain.has(name)]
     missing += [f"{p['name']}’s Skyward" for k, p in kids.items() if p["portal"] == "skyward" and not keychain.has(f"skyward-{k}")]
+    missing += [f"{p['name']}’s Canvas" for k, p in kids.items() if p["canvas"] and not keychain.has(f"canvas-{k}")]
     if missing:
         raise household.SetupError(f"Still to connect: {', '.join(missing)}")
     before = household.load()[0] if settings() else {}
     household.save(raw)
     for kid in before.keys() - kids.keys():
         keychain.delete(f"skyward-{kid}")
+    for kid in before.keys() | kids.keys():
+        if not kids.get(kid, {}).get("canvas"):
+            keychain.delete(f"canvas-{kid}")
     for name, wanted in (("calendar", config["family_calendar"]), ("gemini", config["summaries"])):
         if not wanted:
             keychain.delete(name)  # turned off: don't keep its key
@@ -170,7 +185,8 @@ def remove(body: dict) -> dict:
 def guide(body: dict) -> dict:
     kids, config = household.build(body.get("settings") or {})
     return {"guides": guides.for_family({p["portal"] for p in kids.values()}, config["gmail"]),
-            "skyward": [{"id": k, "name": p["name"]} for k, p in kids.items() if p["portal"] == "skyward"]}
+            "skyward": [{"id": k, "name": p["name"]} for k, p in kids.items() if p["portal"] == "skyward"],
+            "canvas": [{"id": k, "name": p["name"], "index": i} for i, (k, p) in enumerate(kids.items()) if p["upcoming"] == "canvas"]}
 
 
 def update(body: dict) -> dict:
@@ -187,7 +203,7 @@ def leave(body: dict) -> dict:
 
 GETS = {"/api/ping": lambda: {"app": NAME}, "/api/setup": setup_state, "/api/data": dashboard}
 POSTS = {"/api/connect": connect, "/api/finish": finish, "/api/remove": remove, "/api/guide": guide, "/api/update": update, "/api/quit": leave}
-OURS = (household.SetupError, gmail.GmailError, family.CalendarError, runner.ModelUnavailable, skyward.SkywardError, keychain.SecretUnavailable, skyward.parse.FormatChanged)
+OURS = (household.SetupError, gmail.GmailError, family.CalendarError, canvas.CanvasError, runner.ModelUnavailable, skyward.SkywardError, keychain.SecretUnavailable, skyward.parse.FormatChanged)
 
 
 class Handler(BaseHTTPRequestHandler):

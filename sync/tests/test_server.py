@@ -23,7 +23,7 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(household.load, "__defaults__", (tmp_path / "family.json",))
     monkeypatch.setattr(household.save, "__defaults__", (tmp_path / "family.json",))
     monkeypatch.setattr(Local.__init__, "__defaults__", (tmp_path / "data",))
-    for name, fake in (("store", secrets.__setitem__), ("has", secrets.__contains__), ("delete", lambda n: secrets.pop(n, None))):
+    for name, fake in (("store", secrets.__setitem__), ("load", secrets.__getitem__), ("has", secrets.__contains__), ("delete", lambda n: secrets.pop(n, None))):
         monkeypatch.setattr(server.keychain, name, fake)
     monkeypatch.setattr(server.updater, "start", lambda *a: site.updates.append(a))
     monkeypatch.setattr(server.autostart, "forget", lambda: None)
@@ -116,8 +116,8 @@ def test_turning_gemini_off_deletes_its_key_and_hides_old_summaries(site):
 
 def test_instructions_match_the_familys_schools(site):
     ids = lambda s: [g["id"] for g in json.loads(site.call("/api/guide", {"settings": s})[1])["guides"]]
-    assert ids(SMALL) == ["powerschool", "parentsquare"]
-    assert ids(FAMILY) == ["powerschool", "skyward_mail", "classroom", "parentsquare"]
+    assert ids(SMALL) == ["powerschool", "canvas", "parentsquare"]
+    assert ids(FAMILY) == ["powerschool", "canvas", "skyward_mail", "classroom", "parentsquare"]
     assert "pat.doe@example.com" in site.call("/api/guide", {"settings": SMALL})[1]
 
 
@@ -153,3 +153,49 @@ def test_a_removed_kids_skyward_password_is_deleted(site):
     assert "skyward-ava" in site.saved
     assert site.call("/api/finish", {"settings": SMALL})[0] == 200
     assert list(site.saved) == ["gmail"]
+
+
+LINK = "https://op97.instructure.com/feeds/calendars/user_AbC1.ics"
+WITH_CANVAS = SMALL | {"students": [SMALL["students"][0] | {"canvas": True}, SMALL["students"][1]]}
+
+
+def link(site, student, address=LINK, settings=FAMILY):
+    return site.call("/api/connect", {"kind": "canvas", "student": student, "address": address, "settings": settings})
+
+
+def test_a_canvas_link_is_tried_then_saved_for_one_kid_only(site, monkeypatch):
+    monkeypatch.setattr(server.canvas, "fetch", lambda address: "<html>Log in</html>")
+    assert link(site, "ben")[0] == 400 and not site.saved  # not a calendar
+    monkeypatch.setattr(server.canvas, "fetch", lambda address: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nEND:VCALENDAR\r\n")
+    assert link(site, "ava")[0] == 400  # not a Canvas school
+    assert link(site, "ben")[0] == 200 and link(site, "ben")[0] == 200
+    code, text = link(site, "cal")
+    assert code == 400 and "Ben" in text and list(site.saved) == ["canvas-ben"]
+    assert link(site, "cal", LINK.replace("AbC1", "Other"))[0] == 200
+
+
+def test_canvas_must_be_connected_if_chosen_and_its_link_goes_when_turned_off(site):
+    site.saved["gmail"] = "p"
+    code, text = site.call("/api/finish", {"settings": WITH_CANVAS})
+    assert code == 400 and "Ben’s Canvas" in json.loads(text)["error"]
+    site.saved["canvas-ben"] = LINK
+    assert site.call("/api/finish", {"settings": WITH_CANVAS})[0] == 200
+    state = site.call("/api/setup")[1]
+    assert "canvas-ben" in json.loads(state)["saved"] and "user_AbC1" not in state
+    assert site.call("/api/finish", {"settings": SMALL})[0] == 200 and list(site.saved) == ["gmail"]
+
+
+def test_the_dashboard_shows_canvas_work_only_while_it_is_on(site):
+    site.saved |= {"gmail": "p", "canvas-ben": LINK}
+    for kid in ("ben", "cal"):
+        Local().write(kid, "meta", {"current_state": {"x": 1}, "canvas": {"asOf": "2026-12-14", "items": [], "posts": []}})
+    site.call("/api/finish", {"settings": WITH_CANVAS})
+    shown = lambda: {k: v["classroom"] for k, v in json.loads(site.call("/api/data")[1])["students"].items()}
+    assert shown()["ben"]["asOf"] == "2026-12-14" and shown()["cal"] is None
+    site.call("/api/finish", {"settings": SMALL})
+    assert shown() == {"ben": None, "cal": None}
+
+
+def test_setup_lists_the_kids_who_can_use_canvas(site):
+    reply = json.loads(site.call("/api/guide", {"settings": FAMILY})[1])
+    assert reply["canvas"] == [{"id": "ben", "name": "Ben", "index": 1}, {"id": "cal", "name": "Cal", "index": 2}]

@@ -11,6 +11,8 @@ WHAT YOU NEED
 - The Gmail account your school emails go to, with 2-Step Verification
 - Google Chrome or Microsoft Edge, if you have a kid at OPRFHS
 - Your kid's Skyward sign-in, if you have a kid at OPRFHS
+- Your PowerSchool parent account, if you have a kid in District 97. Canvas is
+  optional, and shows upcoming work
 - About 20 minutes
 
 START ON A MAC

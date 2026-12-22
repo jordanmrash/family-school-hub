@@ -21,7 +21,7 @@ It's for parents with kids at **Oak Park and River Forest High School (OPRFHS)**
 - **One calendar** with school events, due dates and, if you like, your own Google Calendar
 - **Short summaries of teacher emails**, with anything you need to do (optional)
 
-What appears depends on the school. District 97 grades are letters only, and its upcoming work isn't available yet.
+What appears depends on the school. District 97 grades are letters only. Its upcoming work comes from Canvas, if you connect it.
 
 | Calendar | Teacher email summaries |
 |---|---|
@@ -33,6 +33,7 @@ What appears depends on the school. District 97 grades are letters only, and its
 flowchart TB
     gmail["School emails<br/>in your Gmail"] --> app
     skyward["Skyward grades"] --> app
+    canvas["Canvas<br/>due dates"] --> app
     calendars["School calendars and<br/>your Google Calendar"] --> app
     subgraph computer["Your computer"]
         app["Family School Hub<br/>checks twice a day"] --> data[("Saved here only")]
@@ -43,7 +44,7 @@ flowchart TB
 
 - **It only reads.** It never sends email, turns in work or changes anything at school.
 - **Your school information and settings are saved only on your computer.** The person who gave you the app can't see them.
-- **Passwords** are kept in the Mac Keychain or encrypted by Windows. Your Gmail app password is used only to sign in to Gmail, and your Skyward password only to sign in to Skyward.
+- **Passwords** are kept in the Mac Keychain or encrypted by Windows. Your Gmail app password is used only to sign in to Gmail, and your Skyward password only to sign in to Skyward. The app uses a private calendar link for Canvas, not your Canvas password.
 - **The dashboard opens only on that computer,** at `http://localhost:47800`. There's no phone access.
 
 ### If you turn on email summaries
@@ -59,6 +60,7 @@ You'll need about 20 minutes and:
 - A Mac or Windows PC that's usually on around 8 AM or 6 PM
 - The Gmail account your school emails go to, with 2-Step Verification turned on
 - For kids at OPRFHS: their Skyward sign-in, and Google Chrome or Microsoft Edge
+- For kids in District 97: a PowerSchool parent account and, if you want upcoming work, Canvas
 
 1. Download **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases).
 2. Unzip it and open `READ ME FIRST.txt`.
@@ -78,7 +80,9 @@ Before connecting Skyward, check that your school allows a program to sign in fo
 | Brooks Middle School | PowerSchool emails | Yes |
 | Julian Middle School and the D97 elementary schools | PowerSchool emails | Not yet |
 
-Two kids at OPRFHS each need their own Skyward sign-in, so their grades can't be mixed up.
+Canvas is new and **hasn't been tried with a real account yet**. It shows when work is due, not whether it was turned in.
+
+Two kids at OPRFHS each need their own Skyward sign-in, and two kids in District 97 each need the Canvas link from their own account, so their information can't be mixed up.
 
 ## Get help
 
@@ -93,7 +97,7 @@ To remove the app, open the dashboard and choose **Settings**, then **Remove thi
 
 - `sync/app.py`, `sync/server.py`: the background program and local web page.
 - `sync/main.py`: one update, due at 8 AM and 6 PM Chicago time. It waits for internet and catches up after sleep.
-- `sync/sources/`: Gmail (IMAP), Skyward (hidden Chrome or Edge), Google Calendar and school calendars.
+- `sync/sources/`: Gmail (IMAP), Skyward (hidden Chrome or Edge), Canvas (calendar link), Google Calendar and school calendars.
 - `sync/llm/runner.py`: Gemini summaries and the private-topic filter.
 - `sync/schools.py`, `sync/guides.py`: supported schools and the daily-email instructions.
 - `frontend/`: the dashboard and setup page.

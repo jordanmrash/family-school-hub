@@ -135,8 +135,9 @@ def personal_search(days: int, students: dict, forwarders: list[str] = ()) -> st
     """
     systems = _systems(students)
     domains, automatic = " OR ".join(s["domain"] for s in systems), " OR ".join(a for s in systems for a in s["automatic"])
-    mine = f"((from:({domains}) -from:({automatic})) OR from:parentsquare.com)"  # Gmail reads "a -b OR c" as "a AND (-b OR c)"
-    forwarded = [f"(from:{f} subject:(Fwd OR FW) ({domains} OR parentsquare.com))" for f in forwarders]
+    messages = [s["messages"] for s in systems if "messages" in s]  # teachers' messages sent through Canvas
+    mine = f"((from:({domains}) -from:({automatic})) OR from:parentsquare.com{"".join(f" OR from:{m}" for m in messages)})"  # Gmail reads "a -b OR c" as "a AND (-b OR c)"
+    forwarded = [f"(from:{f} subject:(Fwd OR FW) ({" OR ".join([domains, "parentsquare.com", *messages])}))" for f in forwarders]
     return f'newer_than:{days}d ({" OR ".join([mine, *forwarded])}) -subject:("daily summary for" OR "weekly summary for")'
 
 

@@ -13,4 +13,5 @@ This is a personal project run by one person, so a reply may take a few days. On
 1. Delete the app password on [Google's app passwords page](https://myaccount.google.com/apppasswords).
 2. Change your Skyward password.
 3. If you connected Google Calendar, use **Reset** next to its secret address in Google Calendar settings.
-4. If you use Gemini, delete the key in [Google AI Studio](https://aistudio.google.com/apikey).
+4. If you connected Canvas, ask the school's Canvas office how to replace your calendar link.
+5. If you use Gemini, delete the key in [Google AI Studio](https://aistudio.google.com/apikey).

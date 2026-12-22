@@ -55,6 +55,7 @@ def _student(kid: dict, taken: set) -> tuple[str, dict]:
         # Skyward shows the full first name; PowerSchool's emails say "First L."
         "portalName": first if system["portal"] == "skyward" else f"{first} {last[0]}.",
         "school": school["name"], "described": school["described"], "system": school["system"],
+        "canvas": kid.get("canvas") is True and system["upcoming"] == "canvas",
         "calendars": school["calendars"], **{k: system[k] for k in ("portal", "source", "upcoming")}}
 
 
@@ -88,8 +89,8 @@ def load(path: Path = PATH) -> tuple[dict, dict]:
 
 def sources(students: dict, config: dict) -> list[str]:
     """What this family's update reads, in order."""
-    wanted = {"skyward": any(p["portal"] == "skyward" for p in students.values()), "summaries": config["summaries"], "family": config["family_calendar"]}
-    return [s for s in ("gmail", "skyward", "summaries", "calendar", "family") if wanted.get(s, True)]
+    wanted = {"skyward": any(p["portal"] == "skyward" for p in students.values()), "canvas": any(p["canvas"] for p in students.values()), "summaries": config["summaries"], "family": config["family_calendar"]}
+    return [s for s in ("gmail", "skyward", "canvas", "summaries", "calendar", "family") if wanted.get(s, True)]
 
 
 def save(raw: dict, path: Path = PATH) -> tuple[dict, dict]:

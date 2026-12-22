@@ -1,6 +1,6 @@
 import { Check, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
-import { connect, finish, getGuide, remove, type Guide, type Kid, type Settings, type SetupState } from "./data";
+import { connect, finish, getGuide, remove, type Kid, type Settings, type SetupGuide, type SetupState } from "./data";
 
 const NEW_KID: Kid = { firstName: "", lastName: "", nickname: "", school: "", grade: "" };
 const MAX_KIDS = 8;
@@ -26,8 +26,8 @@ function Connect({ body, button, busy: busyText, saved, savedText, onSaved, chil
   return <form onSubmit={submit} className="space-y-4">{children}{error && <p role="alert" className="danger rounded-xl p-3 text-sm">{error}</p>}<button className={primary} disabled={busy || disabled}>{busy ? busyText : button}</button></form>;
 }
 
-type Step = "kids" | "gmail" | "emails" | "skyward" | "calendar" | "gemini" | "finish";
-const TITLES: Record<Step, string> = { kids: "Your family", gmail: "Connect Gmail", emails: "Turn on school emails", skyward: "Connect Skyward", calendar: "Connect Google Calendar", gemini: "Teacher email summaries", finish: "Ready" };
+type Step = "kids" | "gmail" | "emails" | "skyward" | "canvas" | "calendar" | "gemini" | "finish";
+const TITLES: Record<Step, string> = { kids: "Your family", gmail: "Connect Gmail", emails: "Turn on school emails", skyward: "Connect Skyward", canvas: "Connect Canvas", calendar: "Connect Google Calendar", gemini: "Teacher email summaries", finish: "Ready" };
 
 export function Setup({ state, done, close }: { state: SetupState; done: () => void; close?: () => void }) {
   const [step, setStep] = useState<Step>("kids");
@@ -38,26 +38,27 @@ export function Setup({ state, done, close }: { state: SetupState; done: () => v
   const [saved, setSaved] = useState(new Set(state.saved));
   const [calendar, setCalendar] = useState(state.settings?.familyCalendar ?? false);
   const [summaries, setSummaries] = useState(state.settings?.summaries ?? false);
-  const [guide, setGuide] = useState<{ guides: Guide[]; skyward: { id: string; name: string }[] } | null>(null);
+  const [guide, setGuide] = useState<SetupGuide | null>(null);
   const [ticked, setTicked] = useState(new Set<string>());
   const [secret, setSecret] = useState(""), [agreed, setAgreed] = useState(false);
   const [error, setError] = useState(""), [removing, setRemoving] = useState<"" | "ask" | "gone">("");
 
   const settings: Settings = { parents: parents.split(",").map(p => p.trim()).filter(Boolean), gmail: gmail.trim().toLowerCase(), summaries, familyCalendar: calendar, forwarders: state.settings?.forwarders ?? [],
     students: kids.map(k => ({ ...k, firstName: k.firstName.trim(), lastName: k.lastName.trim(), nickname: k.nickname.trim() })) };
-  const usesSkyward = kids.some(k => state.schools.find(s => s.id === k.school)?.system === "oprfhs");
-  const steps: Step[] = ["kids", "gmail", "emails", ...(usesSkyward ? ["skyward" as const] : []), "calendar", "gemini", "finish"];
+  const uses = (system: string) => kids.some(k => state.schools.find(s => s.id === k.school)?.system === system);
+  const steps: Step[] = ["kids", "gmail", "emails", ...(uses("oprfhs") ? ["skyward" as const] : []), ...(uses("d97") ? ["canvas" as const] : []), "calendar", "gemini", "finish"];
   const at = steps.indexOf(step), gmailReady = saved.has("gmail") && !!gmail && gmail === connected;
   const go = (to: Step) => { setSecret(""); setError(""); setStep(to); scrollTo(0, 0); };
   const keep = (name: string) => { setSaved(new Set(saved).add(name)); setSecret(""); };
   const edit = (i: number, change: Partial<Kid>) => setKids(kids.map((k, n) => n === i ? { ...k, ...change } : k));
   const count = (n: number) => setKids(Array.from({ length: n }, (_, i) => kids[i] ?? { ...NEW_KID, lastName: kids[0]?.lastName ?? "" }));
 
-  useEffect(() => { if (step === "emails" || step === "skyward") getGuide(settings).then(setGuide, e => setError(e.message)); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step === "emails" || step === "skyward" || step === "canvas") getGuide(settings).then(setGuide, e => setError(e.message)); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const next = <div className="flex gap-3 pt-2">
     {at > 0 && <button type="button" className={plain} onClick={() => go(steps[at - 1])}>Back</button>}
     <button type="button" className={primary} disabled={(step === "gmail" && !gmailReady) || (step === "skyward" && !(guide?.skyward.length && guide.skyward.every(k => saved.has(`skyward-${k.id}`))))
+      || (step === "canvas" && !guide?.canvas.every(k => !kids[k.index].canvas || saved.has(`canvas-${k.id}`)))
       || (step === "calendar" && calendar && !saved.has("calendar")) || (step === "gemini" && summaries && !saved.has("gemini"))} onClick={() => go(steps[at + 1])}>Continue</button></div>;
 
   if (removing === "gone") return <main className="min-h-screen flex items-center justify-center p-4"><div className="card p-8 max-w-md space-y-3"><h1 className="display text-2xl font-bold">Removed</h1>
@@ -115,6 +116,14 @@ export function Setup({ state, done, close }: { state: SetupState; done: () => v
           {guide && guide.skyward.length > 1 && <p className="warning rounded-xl p-3 text-sm">Use each kid’s own Skyward sign-in here. A parent sign-in that shows several kids can’t be used, because their grades could be mixed up.</p>}
           {guide?.skyward.map(k => <SkywardForm key={k.id} kid={k} settings={settings} saved={saved.has(`skyward-${k.id}`)} onSaved={() => keep(`skyward-${k.id}`)} />)}{next}</>}
 
+        {step === "canvas" && <>
+          <p className="secondary text-sm">District 97 teachers post upcoming work in Canvas. Its private calendar link lets the app show what’s due, without your Canvas password. This is optional, and you can add it later in Settings.</p>
+          <div className="subtle rounded-xl p-4 space-y-3"><p className="font-bold text-sm">No Canvas parent account yet?</p>
+            <Steps items={["Ask your kid to sign in to Canvas, choose Account, then Settings, then Pair with Observer. If that button is missing, ask the school office for a pairing code.",
+              <>Open <Out to="https://op97.instructure.com">op97.instructure.com</Out>, choose the option for parents to create an account, and enter the code.</>]} /></div>
+          {guide && guide.canvas.length > 1 && <p className="warning rounded-xl p-3 text-sm">With more than one kid in District 97, copy each link while signed in to that kid’s own Canvas account. A parent’s link can include every kid’s work, so it could be mixed up.</p>}
+          {guide?.canvas.map(k => <CanvasForm key={k.id} kid={k} on={!!kids[k.index].canvas} setOn={on => edit(k.index, { canvas: on })} settings={settings} saved={saved.has(`canvas-${k.id}`)} onSaved={() => keep(`canvas-${k.id}`)} />)}{next}</>}
+
         {step === "calendar" && <>
           <p className="secondary text-sm">School calendars are included automatically. You can also show your own Google Calendar next to them.</p>
           <label className="flex gap-3 items-center font-semibold text-sm"><input type="checkbox" className="w-4 h-4" checked={calendar} onChange={e => setCalendar(e.target.checked)} />Show my Google Calendar</label>
@@ -137,7 +146,7 @@ export function Setup({ state, done, close }: { state: SetupState; done: () => v
           </Connect>}{next}</>}
 
         {step === "finish" && <>
-          <ul className="space-y-2 text-sm">{[`${kids.map(k => k.nickname || k.firstName).join(", ")}`, `School emails from ${gmail}`, calendar ? "Your Google Calendar is shown" : "School calendars only", summaries ? "Teacher emails summarized by Gemini" : "No email summaries"].map(t => <li key={t} className="flex gap-2 items-center"><Check className="w-4 h-4 shrink-0" aria-hidden />{t}</li>)}</ul>
+          <ul className="space-y-2 text-sm">{[`${kids.map(k => k.nickname || k.firstName).join(", ")}`, `School emails from ${gmail}`, ...(kids.some(k => k.canvas) && uses("d97") ? ["Upcoming work from Canvas"] : []), calendar ? "Your Google Calendar is shown" : "School calendars only", summaries ? "Teacher emails summarized by Gemini" : "No email summaries"].map(t => <li key={t} className="flex gap-2 items-center"><Check className="w-4 h-4 shrink-0" aria-hidden />{t}</li>)}</ul>
           <p className="secondary text-sm">The app updates around 8 AM and 6 PM whenever this computer is on and online, and catches up if it was asleep. The first update can take several minutes.</p>
           {error && <p role="alert" className="danger rounded-xl p-3 text-sm">{error}</p>}
           <div className="flex gap-3"><button className={plain} onClick={() => go(steps[at - 1])}>Back</button><button className={primary} onClick={() => finish(settings).then(done, e => setError(e.message))}>Save and update</button></div></>}
@@ -149,6 +158,16 @@ export function Setup({ state, done, close }: { state: SetupState; done: () => v
         : <button className="underline muted" onClick={() => setRemoving("ask")}>Remove this app and its data</button>}</section>}
     </main>
   );
+}
+
+function CanvasForm({ kid, on, setOn, settings, saved, onSaved }: { kid: { id: string; name: string }; on: boolean; setOn: (on: boolean) => void; settings: Settings; saved: boolean; onSaved: () => void }) {
+  const [address, setAddress] = useState("");
+  return <div className="space-y-3">
+    <label className="flex gap-3 items-center font-semibold text-sm"><input type="checkbox" className="w-4 h-4" checked={on} onChange={e => setOn(e.target.checked)} />Show {kid.name}’s upcoming work from Canvas</label>
+    {on && <Connect saved={saved} savedText={`${kid.name}’s Canvas is connected`} button="Connect Canvas" busy="Checking…" onSaved={() => { setAddress(""); onSaved(); }} body={() => ({ kind: "canvas", student: kid.id, address, settings })}>
+      <Steps items={[<>On a computer, sign in to <Out to="https://op97.instructure.com/calendar">Canvas</Out> and choose Calendar on the left.</>, "Choose Calendar Feed, near the bottom right.", "Copy the link it shows, and paste it below."]} />
+      <Field label={`${kid.name}’s Canvas calendar link`} type="password" value={address} onChange={e => setAddress(e.target.value)} hint="Read-only. Anyone with this link can see that calendar, so don’t share it. It shows when work is due, not whether it was turned in." required />
+    </Connect>}</div>;
 }
 
 function SkywardForm({ kid, settings, saved, onSaved }: { kid: { id: string; name: string }; settings: Settings; saved: boolean; onSaved: () => void }) {

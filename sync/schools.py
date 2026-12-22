@@ -10,7 +10,7 @@ SYSTEMS = {
         "reports": "do.not.reply@oprfhs.org",
         "automatic": ["do.not.reply@oprfhs.org", "studentmgt@oprfhs.org", "noreply@oprfhs.org"]},
     "d97": {
-        "portal": "powerschool", "source": "PowerSchool", "upcoming": "canvas", "domain": "op97.org",
+        "portal": "powerschool", "source": "PowerSchool", "upcoming": "canvas", "domain": "op97.org", "messages": "instructure.com",
         "reports": "no-reply@rackspace.powerschool.com",
         "automatic": ["no_reply_op_d97@op97.org", "communitynews@op97.org"]},
 }

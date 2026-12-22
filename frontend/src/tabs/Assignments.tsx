@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 import { useState } from "react";
-import { comingUp, courseName, day } from "../logic";
+import { comingUp, courseName, day, upcomingFrom } from "../logic";
 import type { Assignment, StudentData, StudentId } from "../types";
 import { Card, Empty, Pill, Source, type Tone } from "../ui";
 
@@ -18,17 +18,16 @@ export function Assignments({ id, data: { state, assignments, classroom }, filte
     setChecked(next);
     try { localStorage.setItem(store, JSON.stringify(next)); } catch { /* private browsing: kept until the page closes */ }
   };
-  const { status, course } = filter, used = new Set(assignments.map(a => a.courseId)), next = comingUp(classroom, new Date());
+  const { status, course } = filter, used = new Set(assignments.map(a => a.courseId)), next = comingUp(classroom, new Date()), from = upcomingFrom(state.profile.upcoming, classroom);
   const rows = [
     ...(course ? [] : [...next.due, ...next.undated]).map(i => ({ key: `c:${i.course}:${i.title}`, title: i.title, course: i.course, detail: "", date: i.due ? `Due ${day(i.due, "long")}` : "No due date",
-      sort: i.due ?? "9999", status: "upcoming", badge: "Upcoming", tone: "warning" as Tone, source: "Classroom" })),
+      sort: i.due ?? "9999", status: "upcoming", badge: "Upcoming", tone: "warning" as Tone, source: from.short })),
     ...assignments.filter(a => !course || a.courseId === course).sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title)).map(a => ({
       key: a.id, title: a.title, course: courseName(a.course), detail: [a.category, a.counts || a.status === "exempt" ? "" : "doesn’t count toward grade"].filter(Boolean).join(", "), date: day(a.date), sort: a.date,
       status: a.status as string, badge: a.status === "graded" ? `${a.mark ?? ""} ${points(a)}`.trim() : a.status === "past_due" ? `Missing, ${points(a)}` : STATUS[a.status][0], tone: STATUS[a.status][1],
       source: state.profile.source ?? "School" })),
   ].filter(r => !status || r.status === status);
-  const empty = status === "upcoming" ? (course ? "Upcoming work is listed under All courses." : state.profile.upcoming === "canvas" ? "Canvas isn’t connected yet, so upcoming work can’t be shown."
-    : next.late ? "Upcoming work will show here once Google Classroom emails arrive." : "Nothing due is listed.")
+  const empty = status === "upcoming" ? (course ? "Upcoming work is listed under All courses." : next.late ? `Upcoming work can’t be shown. ${from.waiting}.` : "Nothing due is listed.")
     : course && !used.has(course) ? "This class’s assignments aren’t collected yet. Check the school portal." : "No assignments match these filters.";
   return (
     <Card title="Assignments & Action List" note="Check off items as you review them together. Checks stay on this device and don’t change anything at school.">

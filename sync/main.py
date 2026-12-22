@@ -2,7 +2,7 @@
 
   main.py               read everything now
   main.py --if-stale    read only what is due (used by the schedule)
-  main.py --only gmail|skyward|summaries|calendar|family
+  main.py --only gmail|skyward|canvas|summaries|calendar|family
 """
 import argparse
 import json
@@ -19,7 +19,7 @@ import household
 import keychain
 import pipeline
 import summaries
-from sources import calendars, family
+from sources import calendars, canvas, family
 from llm import runner
 from runstate import CHICAGO, STATE_DIR, RunState, SkywardGuard
 from sources import gmail, skyward
@@ -34,7 +34,7 @@ class Paused(RuntimeError):
 
 def describe(error: Exception) -> str:
     """Our own messages are safe to store; others could quote private data, so only name them."""
-    ours = (Paused, skyward.SkywardError, keychain.SecretUnavailable, runner.ModelUnavailable, calendars.FeedError, family.CalendarError, gmail.GmailError, pipeline.FormatChanged, household.SetupError)
+    ours = (Paused, skyward.SkywardError, keychain.SecretUnavailable, runner.ModelUnavailable, calendars.FeedError, family.CalendarError, canvas.CanvasError, gmail.GmailError, pipeline.FormatChanged, household.SetupError)
     return str(error) if isinstance(error, ours) else type(error).__name__
 
 
@@ -108,6 +108,18 @@ def run_skyward(store, students, config, now):
         raise min(problems, key=lambda p: not isinstance(p, (Paused, skyward.AuthFailed)))  # a password problem matters most
 
 
+def run_canvas(store, students, config, now):
+    problems = []
+    for student, profile in students.items():
+        if profile["canvas"]:
+            try:
+                pipeline.save_canvas(store, student, canvas.read(student, now.date()), now)
+            except Exception as problem:  # the other kids still get their work
+                problems.append(problem)
+    if problems:
+        raise problems[0]
+
+
 def run_summaries(store, students, config, now):
     days, ai, box = look_back(store, ["parents"], "summaries", config, now), runner.ai(config, students), gmail.service(config)
     try:
@@ -134,7 +146,7 @@ def run_family(store, students, config, now):
     store.write("parents", "meta", {"family_calendar": {"asOf": now.isoformat(), "events": family.read(now.date())}})
 
 
-SOURCES = {"gmail": run_gmail, "skyward": run_skyward, "summaries": run_summaries, "calendar": run_calendar, "family": run_family}
+SOURCES = {"gmail": run_gmail, "skyward": run_skyward, "canvas": run_canvas, "summaries": run_summaries, "calendar": run_calendar, "family": run_family}
 
 
 def sync(store, names, students, config, now, state=None) -> dict:
