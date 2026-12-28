@@ -1,12 +1,9 @@
 """Starts the app when this person signs in to the computer, and keeps it running in the background."""
 import os
 import subprocess
-import sys
 from pathlib import Path
 
-from appdir import HOME, LABEL, WINDOWS
-
-SCRIPT = Path(__file__).resolve().with_name("app.py")
+from appdir import HOME, LABEL, PACKAGED, TESTING, WINDOWS, program
 
 
 def _entry() -> Path:
@@ -15,13 +12,21 @@ def _entry() -> Path:
     return Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 
 
+def current() -> bool:
+    """Whether this copy, in this place, is the one that starts at sign-in."""
+    return TESTING or (_entry().exists() and _entry().read_bytes() == contents())
+
+
 def contents() -> bytes:
+    command = program("--serve")
     if WINDOWS:
-        python = Path(sys.executable).with_name("pythonw.exe")
-        return f'CreateObject("WScript.Shell").Run """{python}"" ""{SCRIPT}"" --serve", 0, False\r\n'.encode("utf-16")
+        if not PACKAGED:
+            command[0] = str(Path(command[0]).with_name("pythonw.exe"))
+        line = " ".join(f'""{part}""' for part in command)
+        return f'CreateObject("WScript.Shell").Run "{line}", 0, False\r\n'.encode("utf-16")
     import plistlib
     return plistlib.dumps({
-        "Label": LABEL, "ProgramArguments": [sys.executable, str(SCRIPT), "--serve"], "WorkingDirectory": str(SCRIPT.parent),
+        "Label": LABEL, "ProgramArguments": command, "WorkingDirectory": str(Path(command[-2]).parent),
         "RunAtLoad": True, "KeepAlive": True, "StandardOutPath": str(HOME / "app.log"), "StandardErrorPath": str(HOME / "app.log")})
 
 
@@ -30,6 +35,9 @@ def _launchctl(*args) -> int:
 
 
 def start() -> None:
+    if TESTING:
+        subprocess.Popen(program("--serve"), start_new_session=True)
+        return
     entry = _entry()
     entry.parent.mkdir(parents=True, exist_ok=True)
     entry.write_bytes(contents())
@@ -47,10 +55,12 @@ def start() -> None:
 
 
 def forget() -> None:
+    if TESTING:
+        return
     _entry().unlink(missing_ok=True)
 
 
 def stop() -> None:
-    if not WINDOWS:
+    if not WINDOWS and not TESTING:
         _launchctl("bootout", f"gui/{os.getuid()}/{LABEL}")  # ends this process too
     os._exit(0)

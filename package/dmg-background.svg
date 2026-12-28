@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="640" height="420">
+  <rect width="640" height="420" fill="#eef2ff"/>
+  <text x="320" y="62" text-anchor="middle" font-family="-apple-system,Helvetica" font-size="24" font-weight="700" fill="#1e1b4b">Drag the app into Applications</text>
+  <text x="320" y="90" text-anchor="middle" font-family="-apple-system,Helvetica" font-size="14" fill="#475569">Then open it from there. The first time can take a minute or two.</text>
+  <path d="M268 205 H360 M340 185 L362 205 L340 225" fill="none" stroke="#6366f1" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="320" y="394" text-anchor="middle" font-family="-apple-system,Helvetica" font-size="13" fill="#475569">Mac says it can’t check the app? Open “If it won’t open”.</text>
+</svg>

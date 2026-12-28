@@ -7,7 +7,7 @@ Works with Oak Park and River Forest High School and Oak Park District 97.
 It is a personal project. It is not made or approved by the schools or by Google.
 
 WHAT YOU NEED
-- A Mac or a Windows PC that is usually on around 8 AM or 6 PM
+- A Mac or a Windows PC that is usually on when you want updates
 - The Gmail account your school emails go to, with 2-Step Verification
 - Google Chrome or Microsoft Edge, if you have a kid at OPRFHS
 - Your kid's Skyward sign-in, if you have a kid at OPRFHS

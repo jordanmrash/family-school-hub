@@ -7,7 +7,7 @@ Every source the dashboard uses, and how each one gets there.
 - **Regular email:** mail that arrives anyway. The program reads it in Gmail.
 - **Log in:** nothing is automatic. A parent signs in to the website to look.
 
-The program runs by itself at 8 AM and 6 PM. After setup, nobody has to start it or sign in each day.
+The program runs by itself at the times you choose in Settings (twice a day by default, or only when you press Refresh). After setup, nobody has to start it or sign in each day.
 
 ## Sources
 

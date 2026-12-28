@@ -1,9 +1,9 @@
 """The dashboard and setup page, served only to this computer."""
 import json
 import logging
+import re
 import shutil
 import subprocess
-import sys
 import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,15 +15,15 @@ import guides
 import hardware
 import household
 import keychain
-from llm import runner
+from llm import builtin, runner
 from runstate import CHICAGO, SkywardGuard
 from schools import SCHOOLS
 from sources import canvas, family, gmail, skyward
 from store.local import Local
 
-PORT = 47800
+PORT = appdir.PORT
 NAME = "family-school-hub"
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = appdir.ROOT
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
 MAX_BODY = 100_000
 SNAPSHOTS = 31
@@ -43,11 +43,22 @@ class Updater:
         with self.lock:
             if self.running():
                 return
-            command = [sys.executable, str(Path(__file__).with_name("main.py")), *args]
+            command = [*appdir.program("--update"), *args]
             if appdir.WINDOWS:
                 self.process = subprocess.Popen(command, creationflags=subprocess.CREATE_NO_WINDOW)
             else:
                 self.process = subprocess.Popen(["/usr/bin/caffeinate", "-i", *command])
+
+    def stop(self) -> None:
+        """Ends a running update. Files are saved whole and the built-in AI stops with it, so nothing is left half done."""
+        with self.lock:
+            if self.running():
+                self.process.terminate()
+                try:
+                    self.process.wait(10)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
 
 
 updater = Updater()
@@ -61,6 +72,15 @@ def settings() -> dict | None:
         return None
 
 
+def has_builtin() -> bool:
+    """Whether this copy of the app came with its own AI. The zip version doesn't."""
+    try:
+        builtin.check()
+        return True
+    except runner.ModelUnavailable:
+        return False
+
+
 def setup_state() -> dict:
     """What the setup page needs. Says which secrets are saved, never what they are."""
     names = ["gmail", "calendar", "gemini", "own-ai", "skyward"]
@@ -68,7 +88,7 @@ def setup_state() -> dict:
     kids = household.load()[0] if raw else {}
     names += [f"skyward-{k}" for k, p in kids.items() if p["portal"] == "skyward"]
     names += [f"canvas-{k}" for k, p in kids.items() if p["upcoming"] == "canvas"]
-    return {"settings": raw, "saved": [n for n in names if keychain.has(n)], "updating": updater.running(),
+    return {"settings": raw, "saved": [n for n in names if keychain.has(n)], "updating": updater.running(), "builtin": has_builtin(),
             "schools": [{"id": k, "name": s["name"], "system": s["system"], "tested": s["tested"]} for k, s in SCHOOLS.items()]}
 
 
@@ -88,7 +108,13 @@ def dashboard() -> dict:
     plans = store.get("parents", "meta", "family_calendar")
     if config["family_calendar"] and plans:
         mail["family"] = plans["events"]
-    return {"students": students, "mail": mail, "updating": updater.running()}
+    progress = store.get("parents", "meta", "summary_progress") if config["summarizer"] == "builtin" and updater.running() else None
+    return {"students": students, "mail": mail, "updating": updater.running(), "progress": progress, "updates": settings().get("updates", "twice"),
+            "checklist": {"guides": checklist_guides(kids, config), "done": [], "hidden": False} | settings().get("checklist", {})}
+
+
+def checklist_guides(kids: dict, config: dict) -> list[dict]:
+    return guides.for_family({p["portal"] for p in kids.values()}, config["gmail"])
 
 
 def _word(body: dict, field: str, limit: int = 300) -> str:
@@ -102,8 +128,13 @@ def connect(body: dict) -> dict:
     """Try one connection, and save it only if it works."""
     kind = body.get("kind")
     if kind == "gmail":
-        address, password = household._email(_word(body, "address").lower()), _word(body, "password").replace(" ", "")
-        gmail.Mailbox(address, password).close()
+        address, password = household._email(_word(body, "address").lower()), "".join(_word(body, "password").split())
+        if not re.fullmatch(r"[A-Za-z]{16}", password):  # most likely their normal password: don't send it anywhere
+            raise household.SetupError("That isn’t an app password. An app password is 16 letters that Google makes for you, not the password you sign in with")
+        try:
+            gmail.Mailbox(address, password).close()
+        except gmail.GmailRejected:
+            raise household.SetupError("Google didn’t accept that. Check the Gmail address, and that you made the app password in that same Google Account. If you changed your Google password since then, make a new app password") from None
         keychain.store("gmail", password)
     elif kind == "calendar":
         address = family.check(_word(body, "address", 1000))
@@ -148,7 +179,10 @@ def connect(body: dict) -> dict:
 
 def finish(body: dict) -> dict:
     raw = body.get("settings") or {}
+    raw = {k: v for k, v in (settings() or {}).items() if k in ("updates", "checklist")} | raw  # chosen on the dashboard, not in setup
     kids, config = household.build(raw)
+    if config["summaries"] and config["summarizer"] == "builtin":
+        builtin.check()
     gemini, own = (config["summaries"] and config["summarizer"] == choice for choice in ("gemini", "own"))
     missing = [w for w, need, name in (("Gmail", True, "gmail"), ("Google Calendar", config["family_calendar"], "calendar"), ("Gemini", gemini, "gemini"), ("Your own AI", own, "own-ai"))
                if need and not keychain.has(name)]
@@ -166,6 +200,7 @@ def finish(body: dict) -> dict:
     for name, wanted in (("calendar", config["family_calendar"]), ("gemini", gemini), ("own-ai", own)):
         if not wanted:
             keychain.delete(name)  # turned off: don't keep its key
+    updater.stop()  # it's using the old settings
     updater.start()
     return {"ok": True}
 
@@ -174,8 +209,7 @@ def remove(body: dict) -> dict:
     """Delete this family's passwords, settings and school data from the computer."""
     if body.get("confirm") != "remove":
         raise household.SetupError("Not confirmed")
-    if updater.running():
-        raise household.SetupError("An update is running. Try again in a few minutes")
+    updater.stop()  # with the built-in AI it could take hours
     for name in setup_state()["saved"]:
         keychain.delete(name)
     autostart.forget()
@@ -189,7 +223,7 @@ def remove(body: dict) -> dict:
 
 def guide(body: dict) -> dict:
     kids, config = household.build(body.get("settings") or {})
-    return {"guides": guides.for_family({p["portal"] for p in kids.values()}, config["gmail"]),
+    return {"guides": checklist_guides(kids, config),
             "skyward": [{"id": k, "name": p["name"]} for k, p in kids.items() if p["portal"] == "skyward"],
             "canvas": [{"id": k, "name": p["name"], "index": i} for i, (k, p) in enumerate(kids.items()) if p["upcoming"] == "canvas"]}
 
@@ -200,14 +234,31 @@ def update(body: dict) -> dict:
     return {"ok": True}
 
 
+def choose_updates(body: dict) -> dict:
+    """How often to update. Takes effect at the next check, within 10 minutes."""
+    household.load()
+    household.save(settings() | {"updates": body.get("updates")})
+    return {"ok": True}
+
+
+def checklist(body: dict) -> dict:
+    """Which school emails the family has turned on, and whether they've put the list away."""
+    done, hidden = body.get("done"), body.get("hidden")
+    if not isinstance(done, list) or not all(isinstance(d, str) and d in guides.GUIDES for d in done) or not isinstance(hidden, bool):
+        raise household.SetupError("Something went wrong. Please try again")
+    household.load()
+    household.save(settings() | {"checklist": {"done": done, "hidden": hidden}})
+    return {"ok": True}
+
+
 def leave(body: dict) -> dict:
     """A newer copy is being installed."""
     threading.Timer(0.3, autostart.stop).start()
     return {"ok": True}
 
 
-GETS = {"/api/ping": lambda: {"app": NAME}, "/api/setup": setup_state, "/api/data": dashboard, "/api/hardware": lambda: hardware.check()}
-POSTS = {"/api/connect": connect, "/api/finish": finish, "/api/remove": remove, "/api/guide": guide, "/api/update": update, "/api/quit": leave}
+GETS = {"/api/ping": lambda: {"app": NAME, "version": appdir.VERSION}, "/api/setup": setup_state, "/api/data": dashboard, "/api/hardware": lambda: hardware.check()}
+POSTS = {"/api/connect": connect, "/api/finish": finish, "/api/remove": remove, "/api/guide": guide, "/api/update": update, "/api/updates": choose_updates, "/api/checklist": checklist, "/api/quit": leave}
 OURS = (household.SetupError, gmail.GmailError, family.CalendarError, canvas.CanvasError, runner.ModelUnavailable, skyward.SkywardError, keychain.SecretUnavailable, skyward.parse.FormatChanged)
 
 

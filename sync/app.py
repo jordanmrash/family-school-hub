@@ -20,10 +20,12 @@ ADDRESS = f"http://localhost:{server.PORT}"
 CHECK_EVERY = 10 * 60
 
 
-def running() -> bool:
+def running(version: str | None = None) -> bool:
+    """Whether the app answers, and if a version is given, whether it's that one."""
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{server.PORT}/api/ping", timeout=3) as reply:
-            return json.load(reply).get("app") == server.NAME
+            answer = json.load(reply)
+        return answer.get("app") == server.NAME and version in (None, answer.get("version"))
     except (OSError, ValueError):
         return False
 

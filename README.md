@@ -2,7 +2,7 @@
 
 **See what each kid is missing, what's due and how grades are changing, all in one place.**
 
-Schools spread this across PowerSchool, Skyward, Google Classroom, email and several calendars. Family School Hub gathers it twice a day and shows it on one private page on your own computer.
+Schools spread this across PowerSchool, Skyward, Google Classroom, email and several calendars. Family School Hub gathers it as often as you choose and shows it on one private page on your own computer.
 
 It's for parents with kids at **Oak Park and River Forest High School (OPRFHS)** or in **Oak Park District 97**. It's free and needs no typed commands.
 
@@ -11,7 +11,49 @@ It's for parents with kids at **Oak Park and River Forest High School (OPRFHS)**
 *Every picture here shows an invented family.*
 
 > [!IMPORTANT]
-> **This is an early version.** It installs on Mac and Windows, but nobody has completed setup with a real family's accounts yet, so expect problems. It's a personal project, not made or approved by OPRFHS, District 97, Google, Skyward or PowerSchool. Always check grades and deadlines with the school.
+> **This is an early version.** Nobody has completed setup with a real family's accounts yet, so expect problems. It's a personal project, not made or approved by OPRFHS, District 97, Google, Skyward or PowerSchool. Always check grades and deadlines with the school.
+
+## Install the app
+
+The app is one download. It includes the page, the AI and everything else, so there's nothing else to fetch after you install it.
+
+**What you need**
+
+- A Mac with an Apple chip (M1 or newer) and macOS 13 or newer, or a 64-bit Windows 10 or 11 PC
+- About 7 GB of free disk space while installing. The app keeps about 3 GB of it, and you can delete the download afterward
+- A graphics card with 4 GB of its own makes summaries faster, but isn't required
+
+**Download:** coming soon.
+
+### Mac
+
+1. Open the disk image and drag **Family School Hub** into your **Applications** folder.
+2. Open it from Applications. macOS stops it the first time, because the app isn't registered with Apple. Choose **Done** — don't choose Move to Trash.
+3. Open **System Settings**, then **Privacy & Security**.
+4. Scroll down to **Security**. Next to the line about Family School Hub, choose **Open Anyway**.
+5. Choose **Open Anyway** again, and enter your Mac password if it asks.
+
+The first time, nothing may seem to happen for a minute or two while your Mac checks the app. After that it opens right away.
+
+Only do this if you got the app from the person or page you expected.
+
+The app needs a Mac with an Apple chip and macOS 13 or newer. It doesn't run on an Intel Mac. To check your Mac, open the Apple menu and choose **About This Mac**.
+
+### Windows
+
+1. Open the downloaded file. If Windows shows **"Windows protected your PC"**, choose **More info**, then **Run anyway**. This appears because the app isn't signed with a paid certificate.
+2. Follow the installer. It installs for your user only and needs no administrator password.
+3. Open **Family School Hub** from the Start menu.
+
+The first start may take a minute or two.
+
+**The Windows version hasn't been tried on a real PC yet.** If it doesn't work for you, please [report a problem](https://github.com/jordanmrash/family-school-hub/issues/new/choose) — reports are public, so never include names, grades or emails.
+
+After installing, the app opens in its own window and starts setup: your family, Gmail, school sites (if needed), and Google Calendar. Then the dashboard shows a checklist for turning on each school's daily emails.
+
+## The older zip version
+
+If you'd rather run it from a folder than install an app, download **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases), unzip it, and open `READ ME FIRST.txt`. It opens in your browser and still updates by itself, but it has no built-in AI. For email summaries you'd use Google Gemini or an AI program of your own (see below).
 
 ## What you can see
 
@@ -36,10 +78,10 @@ flowchart TB
     canvas["Canvas<br/>due dates"] --> app
     calendars["School calendars and<br/>your Google Calendar"] --> app
     subgraph computer["Your computer"]
-        app["Family School Hub<br/>checks twice a day"] --> data[("Saved here only")]
+        app["Family School Hub<br/>checks when you choose"] --> data[("Saved here only")]
         data --> page["Your dashboard"]
     end
-    app <-. "teacher emails out,<br/>summaries back" .-> ai["Google Gemini or your own AI<br/>only if you turn it on"]
+    app <-. "teacher emails out,<br/>summaries back" .-> ai["Google Gemini or your own AI<br/>only if you choose one"]
 ```
 
 - **It only reads.** It never sends email, turns in work or changes anything at school.
@@ -47,22 +89,22 @@ flowchart TB
 - **Passwords** are kept in the Mac Keychain or encrypted by Windows. Your Gmail app password is used only to sign in to Gmail, and your Skyward password only to sign in to Skyward. The app uses a private calendar link for Canvas, not your Canvas password.
 - **The dashboard opens only on that computer,** at `http://localhost:47800`. There's no phone access.
 
-### If you turn on email summaries
+### Teacher email summaries
 
-They're off unless you choose them. You can pick who writes them:
+The desktop app writes them with its built-in AI, on your computer. In the zip version they're off until you choose who writes them. You can change this or turn them off in Settings:
 
-| | Google Gemini | Your own AI |
-|---|---|---|
-| Where teacher emails go | To Google | Nowhere: they stay on your computer or home network |
-| Cost | Free | Free, if your computer can run it |
-| Emails about private topics | Held back, as described below | Summarized too |
-| What you need | A free key from Google | A program such as Ollama or LM Studio, running at 8 AM and 6 PM |
+| | Built in (desktop app only) | Google Gemini | Your own AI |
+|---|---|---|---|
+| Where teacher emails go | Nowhere: they stay on your computer | To Google | Nowhere: they stay on your computer or home network |
+| Cost | Free | Free | Free, if your computer can run it |
+| Emails about private topics | Usually hidden, but [it misses some](#known-limits) | Held back, as described below | Summarized too |
+| What you need | Nothing | A free key from Google | A program such as Ollama or LM Studio |
 
 **Gemini** sends the text of teacher emails to Google's free Gemini service, along with parents' first names and your kids' names, grades and schools. Google may use this to improve its products, and people at Google may read it.
 
 The app holds back emails that mention topics such as health, counseling, special education or discipline. **It looks for certain words, so it can miss some.** If that worries you, use your own AI or leave summaries off. Everything else still works.
 
-**Your own AI** runs on your computer instead of Google's. In setup, choose **My own AI**. If you don't have one yet, choose **Check this computer**: the app looks for AI programs you already have, and helps you connect one. If there's none, it looks at the memory, graphics card and disk space, then suggests a free setup or tells you the computer isn't a good fit. The results stay on your computer, and the app doesn't install anything itself. The suggestion is Ollama, because it runs on both Mac and Windows and starts by itself. You'd download it and paste one command, which setup shows you.
+**Your own AI** runs on your computer instead of Google's. In Settings, choose **My own AI**. If you don't have one yet, choose **Check this computer**: the app looks for AI programs you already have, and helps you connect one. If there's none, it looks at the memory, graphics card and disk space, then suggests a free setup or tells you the computer isn't a good fit. The results stay on your computer, and the app doesn't install anything itself. The suggestion is Ollama, because it runs on both Mac and Windows and starts by itself. You'd download it and paste one command, which Settings shows you.
 
 | Program | Runs on | Usual address | Good to know |
 |---|---|---|---|
@@ -90,18 +132,20 @@ If you already run AI, enter its address from the table. The app tries it with a
 
 You'll need about 20 minutes and:
 
-- A Mac or Windows PC that's usually on around 8 AM or 6 PM
+- A Mac with an Apple chip (M1 or newer) and macOS 13 or newer, or a 64-bit Windows 10 or 11 PC
+- About 7 GB of free disk space while installing
 - The Gmail account your school emails go to, with 2-Step Verification turned on
-- For kids at OPRFHS: their Skyward sign-in, and Google Chrome or Microsoft Edge
+- For kids at OPRFHS: their Skyward sign-in. The Mac app has the browser it needs inside, and Windows has Microsoft Edge. The zip version needs Google Chrome or Microsoft Edge
 - For kids in District 97: a PowerSchool parent account and, if you want upcoming work, Canvas
 
-1. Download **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases).
-2. Unzip it and open `READ ME FIRST.txt`.
-3. Follow the setup page that opens in your browser. It also shows you how to turn on each school's daily emails.
+1. Install the app (see [Install the app](#install-the-app) above), or download **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases) for the older version.
+2. Open the app. Setup starts by itself.
+3. Follow the four setup steps: your family, Gmail, school sites (if needed), and Google Calendar.
+4. After setup, the dashboard shows a checklist for turning on each school's daily emails. Do those when you have a few minutes.
 
 No account with a school service yet? [School services](docs/SCHOOL_SERVICES.md) explains what each one is, how to sign up and which settings to choose.
 
-Your computer will show a security warning first, because the app doesn't have a paid developer certificate. `READ ME FIRST.txt` explains how to continue.
+Your computer will show a security warning first, because the app doesn't have a paid developer certificate. The install steps above explain how to continue, and the zip version has its own in `READ ME FIRST.txt`.
 
 Before connecting Skyward, check that your school allows a program to sign in for you.
 
@@ -122,6 +166,12 @@ Canvas is new and **hasn't been tried with a real account yet**. It shows when w
 
 Two kids at OPRFHS each need their own Skyward sign-in, and two kids in District 97 each need the Canvas link from their own account, so their information can't be mixed up.
 
+## Known limits
+
+- The built-in AI hides most emails about a child's health, behavior or feelings, but it often misses an email about a family's money troubles: it caught 6 of 9 invented ones. Such a summary is shown only on the parents' own computer.
+- A slow computer can take a long time to get through the first month of email. The app hasn't been timed on one, or on a graphics card with 4 GB.
+- A school-wide note that mentions therapy dogs, for example, may be hidden.
+
 ## Get help
 
 [Report a problem](https://github.com/jordanmrash/family-school-hub/issues/new/choose). **Reports are public, so never include names, grades, emails, passwords or screenshots of your dashboard.** For a security problem, follow [the private steps](SECURITY.md) instead.
@@ -134,13 +184,15 @@ To remove the app, open the dashboard and choose **Settings**, then **Remove thi
 <summary>How the code is organized, built and tested</summary>
 
 - `sync/app.py`, `sync/server.py`: the background program and local web page.
-- `sync/main.py`: one update, due at 8 AM and 6 PM Chicago time. It waits for internet and catches up after sleep.
+- `sync/main.py`: one update, at the times you choose in Settings (or only when you press Refresh). It waits for internet and catches up after sleep.
 - `sync/sources/`: Gmail (IMAP), Skyward (hidden Chrome or Edge), Canvas (calendar link), Google Calendar and school calendars.
 - `sync/llm/runner.py`: summaries from Gemini or the family's own AI, and the private-topic filter for Gemini.
 - `sync/hardware.py`: finds AI programs already on the computer, and suggests a model that fits it.
 - `sync/schools.py`, `sync/guides.py`: supported schools and the daily-email instructions.
 - `frontend/`: the dashboard and setup page.
-- `package/`: the Mac and Windows starters.
+- `sync/desktop.py`: the desktop app's window, and its background part.
+- `sync/llm/builtin.py`: runs the built-in AI.
+- `package/`: the zip's Mac and Windows starters, and the scripts that build the desktop app.
 
 Data and settings live in `~/Library/Application Support/FamilySchoolHubApp` or `%LOCALAPPDATA%\FamilySchoolHubApp`.
 
@@ -151,10 +203,19 @@ npm --prefix frontend ci
 (cd sync && uv sync && uv run python -m pytest)
 npm --prefix frontend test
 ./package/build.sh                                      # makes the zip, on a Mac
+./package/build-app.sh                                  # makes the desktop app, on an Apple-chip Mac
 sync/.venv/bin/python sync/scripts/screenshots.py       # retakes the pictures above
 ```
 
 Each push also installs the package on a clean Mac and a clean Windows PC. Use invented people in tests, and never commit real names, emails or school data.
+
+### Building the desktop app
+
+`./package/build-app.sh` makes `release/Family School Hub.app` (about 3 GB): the page, Python, the AI model, the llama.cpp engine and a browser, in one folder-style app. It needs an Apple-chip Mac, [uv](https://docs.astral.sh/uv/) and Node.js. The first run downloads the model and engine (checked against their fingerprints) into `vendor/`, which is never committed. The app is unsigned; to sign and notarize it, replace `-` with a Developer ID in `package/build-app.sh` and add `--options runtime --timestamp`, then send it to notarytool and staple the ticket.
+
+`./package/build-dmg.sh` wraps that app in `release/Family School Hub.dmg`, checks that nothing private is inside, and prints its SHA-256. It needs the same tools and the same first-run downloads.
+
+The Windows installer is built by `.github/workflows/windows-app.yml` (manual), which runs `package/build-windows.ps1` on a Windows runner: it fetches the model and engine with fingerprint checks, builds the app with PyInstaller, assembles the engine, and compiles `package/installer.iss` with Inno Setup 6.5.2 or newer. It hasn't been run yet.
 
 </details>
 

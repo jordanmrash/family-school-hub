@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { getHub, getSetup, update, type Hub, type SetupState } from "./data";
+import { chooseUpdates, getHub, getSetup, update, type Hub, type SetupState } from "./data";
+import { UPDATE_CHOICES, updateLabel, type Updates } from "./logic";
+import { Checklist } from "./Checklist";
 import { Setup } from "./Setup";
+import { Settings } from "./Settings";
 import { StudentPage } from "./StudentPage";
 import type { StudentId } from "./types";
 
@@ -14,7 +17,7 @@ function savedTheme(): Theme {
 export function App() {
   const [setup, setSetup] = useState<SetupState | null>(null);
   const [hub, setHub] = useState<Hub | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<StudentId | null>(null);
   const [theme, setTheme] = useState<Theme>(savedTheme);
@@ -33,22 +36,25 @@ export function App() {
   useEffect(() => { void load(); }, [load]);
   // While an update runs, look again every few seconds; otherwise every 10 minutes.
   const waiting = hub?.updating ?? false;
-  useEffect(() => { const t = setInterval(() => { if (!editing) void load(); }, waiting ? 5000 : 600_000); return () => clearInterval(t); }, [load, waiting, editing]);
+  useEffect(() => { const t = setInterval(() => { if (!showSettings) void load(); }, waiting ? 5000 : 600_000); return () => clearInterval(t); }, [load, waiting, showSettings]);
 
   const main = "min-h-11 px-5 rounded-xl font-semibold text-sm text-white bg-indigo-600 hover:bg-indigo-700";
-  if (setup && (editing || !setup.settings)) return <Setup state={setup} close={setup.settings ? () => { setEditing(false); void load(); } : undefined} done={() => { setEditing(false); void load(); }} />;
+  const back = () => { setShowSettings(false); void load(); };
+  if (setup && !setup.settings) return <Setup state={setup} done={back} />;
+  if (setup && showSettings) return <Settings state={setup} checklist={hub?.checklist} close={back} />;
 
   const ids = Object.keys(hub?.students ?? {});
   if (!hub || !ids.length) return (
-    <main className="min-h-screen flex items-center justify-center p-4">
+    <main className="min-h-screen flex flex-col items-center justify-center gap-6 p-4">
       <div className="card p-8 w-full max-w-md space-y-4">
         <h1 className="display text-2xl font-bold">Family School Hub</h1>
         {error ? <><p role="alert" className="secondary">{error}</p><button className={main} onClick={load}>Try again</button></>
           : !hub ? <p role="status" className="secondary">Loading…</p>
           : hub.updating ? <p role="status" className="secondary">Reading your school information for the first time. This can take several minutes. This page updates by itself.</p>
-          : <><p className="secondary">Nothing has been read yet.</p><div className="flex gap-3"><button className={main} onClick={() => update().then(load, e => setError(e.message))}>Update now</button>
-            <button className="min-h-11 px-4 rounded-xl font-semibold text-sm subtle" onClick={() => setEditing(true)}>Settings</button></div></>}
+          : <><p className="secondary">Nothing has been read yet.</p><div className="flex gap-3"><button className={main} onClick={() => update().then(load, e => setError(e.message))}>Refresh</button>
+            <button className="min-h-11 px-4 rounded-xl font-semibold text-sm subtle" onClick={() => setShowSettings(true)}>Settings</button></div></>}
       </div>
+      {hub && <div className="w-full max-w-2xl"><Checklist list={hub.checklist} changed={load} /></div>}
     </main>
   );
 
@@ -58,20 +64,28 @@ export function App() {
     <>
       <div style={{ background: "var(--bg-bar)" }} className="text-white text-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex bg-white/10 p-0.5 rounded-lg" role="group" aria-label="Theme">
+          <div className="inline-flex bg-white/10 p-0.5 rounded-lg flex-wrap" role="group" aria-label="Theme">
             {(Object.keys(THEMES) as Theme[]).map(t => <button key={t} aria-pressed={t === theme} onClick={() => setTheme(t)} className={choice(t === theme, "bg-white text-slate-900")}>{THEMES[t]}</button>)}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {ids.length > 1 && <div className="inline-flex bg-white/10 p-0.5 rounded-lg" role="group" aria-label="Student">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            {ids.length > 1 && <div className="inline-flex bg-white/10 p-0.5 rounded-lg flex-wrap" role="group" aria-label="Student">
               {ids.map(s => <button key={s} aria-pressed={s === id} onClick={() => setSelected(s)} className={choice(s === id, "bg-indigo-600 text-white")}>{hub.students[s].state.profile.name}</button>)}
             </div>}
-            <button disabled={hub.updating} onClick={() => update().then(load, e => setError(e.message))} className="px-2.5 min-h-9 text-white/80 hover:text-white">{hub.updating ? "Updating…" : "Update now"}</button>
-            <button onClick={() => setEditing(true)} className="px-2.5 min-h-9 text-white/80 hover:text-white">Settings</button>
+            <label className="flex items-center gap-1.5 min-w-0 basis-full sm:basis-auto">
+              <span className="sr-only">How often to update</span>
+              <select value={hub.updates} onChange={e => chooseUpdates(e.target.value as Updates).then(load, x => setError(x.message))}
+                className="w-full sm:w-auto min-h-9 px-1.5 rounded-md bg-white text-slate-900 text-xs font-medium">
+                {(Object.keys(UPDATE_CHOICES) as Updates[]).map(u => <option key={u} value={u}>{UPDATE_CHOICES[u]}</option>)}
+              </select>
+            </label>
+            <button disabled={hub.updating} onClick={() => update().then(load, e => setError(e.message))} className="px-2.5 min-h-9 text-white/80 hover:text-white whitespace-nowrap">{updateLabel(hub.updating, hub.progress)}</button>
+            <button onClick={() => setShowSettings(true)} className="px-2.5 min-h-9 text-white/80 hover:text-white">Settings</button>
           </div>
         </div>
       </div>
       {error && <p role="alert" className="warning p-3 text-sm text-center">{error}</p>}
-      <StudentPage key={id} id={id} data={hub.students[id]} mail={hub.mail} />
+      {!hub.checklist.hidden && <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4"><Checklist list={hub.checklist} changed={load} /></div>}
+      <StudentPage key={id} id={id} data={hub.students[id]} mail={hub.mail} updates={hub.updates} />
     </>
   );
 }

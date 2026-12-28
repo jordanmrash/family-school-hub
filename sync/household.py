@@ -59,6 +59,10 @@ def _student(kid: dict, taken: set) -> tuple[str, dict]:
         "calendars": school["calendars"], **{k: system[k] for k in ("portal", "source", "upcoming")}}
 
 
+# How often to update, in Chicago time. Never more often than this: each update signs in to the school's site.
+UPDATES = {"manual": [], "daily": ["18:00"], "twice": ["08:00", "18:00"], "often": ["06:00", "10:00", "14:00", "18:00", "22:00"]}
+
+
 def build(raw: dict) -> tuple[dict, dict]:
     """Settings → (students by id, options). Anything wrong raises SetupError, in words a parent can act on."""
     parents = [{"name": p.strip()} for p in raw.get("parents", []) if isinstance(p, str) and p.strip()]
@@ -72,10 +76,13 @@ def build(raw: dict) -> tuple[dict, dict]:
     if len(set(names)) < len(names):
         raise SetupError("Two kids at the same school have the same name, so their reports can’t be told apart")
     summarizer = raw.get("summarizer", "gemini")
-    if summarizer not in ("gemini", "own"):
+    if summarizer not in ("gemini", "own", "builtin"):
         raise SetupError("Choose which AI writes the summaries")
+    updates = raw.get("updates", "twice")
+    if not isinstance(updates, str) or updates not in UPDATES:
+        raise SetupError("Choose how often to update")
     return students, {
-        "summarizer": summarizer, "parents": parents, "gmail": _email(raw.get("gmail")), "run_at": ["08:00", "18:00"], "email_days": 7, "first_run_days": 30,
+        "summarizer": summarizer, "parents": parents, "gmail": _email(raw.get("gmail")), "run_at": UPDATES[updates], "email_days": 7, "first_run_days": 30,
         "summaries": raw.get("summaries") is True, "family_calendar": raw.get("familyCalendar") is True,
         "classroom_forwarders": [_email(e) for e in raw.get("forwarders", [])]}
 

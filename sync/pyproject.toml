@@ -12,6 +12,7 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest>=8"]
+desktop = ["dmgbuild>=2; sys_platform == 'darwin'", "pyinstaller>=6.22", "pywebview>=6.2"]
 
 [tool.uv]
 package = false

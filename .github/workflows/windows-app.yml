@@ -1,0 +1,51 @@
+# Builds the Windows installer and tries it on a clean PC. Started by hand only: it downloads and stores about 3 GB.
+name: Windows app
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Get uv
+        run: |
+          pip install --quiet uv==0.13.15
+      - name: Tests
+        run: uv run --directory sync --group desktop python -m pytest -q
+      - name: Build the installer
+        run: ./package/build-windows.ps1
+      - name: Install it as a family would
+        run: |
+          $setup = Start-Process "release\Family School Hub Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { Get-Content install.log -Tail 40; exit 1 }
+          "APP=$env:LOCALAPPDATA\Programs\Family School Hub\Family School Hub.exe" >> $env:GITHUB_ENV
+      - name: The page, the AI and the browser work
+        env: { FAMILY_HUB_HOME: "${{ runner.temp }}\\try out" }
+        run: |
+          $check = Start-Process $env:APP "--check" -Wait -PassThru
+          Get-Content "$env:FAMILY_HUB_HOME\check.json"
+          exit $check.ExitCode
+      - name: It opens once, keeps running, and can be installed over itself
+        run: |
+          Start-Process $env:APP; Start-Sleep 20
+          (Invoke-RestMethod http://127.0.0.1:47800/api/ping).version
+          $before = @(Get-Process "Family School Hub").Count
+          Start-Process $env:APP; Start-Sleep 5
+          if (@(Get-Process "Family School Hub").Count -ne $before) { throw "a second window opened" }
+          $entry = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Family School Hub.vbs"
+          if (-not (Test-Path $entry)) { throw "it won't start at sign-in" }
+          Start-Process "release\Family School Hub Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          Start-Process $env:APP; Start-Sleep 20
+          (Invoke-RestMethod http://127.0.0.1:47800/api/ping).version
+      - name: Removing it leaves nothing running
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\Family School Hub\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait; Start-Sleep 5
+          if (Get-Process "Family School Hub", llama-server -ErrorAction SilentlyContinue) { throw "still running" }
+          if (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Family School Hub.vbs") { throw "still starts at sign-in" }
+      - uses: actions/upload-artifact@v4
+        with: { name: Windows installer, path: "release/Family School Hub Setup.exe", retention-days: 5, compression-level: 0 }

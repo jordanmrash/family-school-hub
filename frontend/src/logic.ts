@@ -39,6 +39,18 @@ export function periods(courses: Course[]) {
 
 export const todayIso = (now: Date) => now.toLocaleDateString("en-CA", { timeZone: ZONE });
 
+export type Updates = "manual" | "daily" | "twice" | "often";
+export type SetupStep = "kids" | "gmail" | "sites" | "calendar";
+/** The label for each choice, in the order they're shown. */
+export const UPDATE_CHOICES: Record<Updates, string> = {
+  manual: "Only when I press Refresh", daily: "Once a day, at 6 PM", twice: "Twice a day, at 8 AM and 6 PM", often: "Every 4 hours, 6 AM to 10 PM",
+};
+/** A plain sentence about how often updates happen, for footers and setup. */
+export function updatesText(updates: Updates): string {
+  return { manual: "Updates only when you press Refresh", daily: "Updates daily around 6 PM", twice: "Updates daily around 8 AM and 6 PM",
+    often: "Updates every 4 hours from 6 AM to 10 PM" }[updates];
+}
+
 const CLASSROOM_QUIET_DAYS = 4; // long enough to cover a weekend
 
 export function comingUp(classroom: Classroom | null, now: Date) {
@@ -103,10 +115,10 @@ export function weekChange(state: State, courseId: string): string | null {
   return then.grade && now.grade && then.grade !== now.grade ? `was ${then.grade} last week` : null;
 }
 
-export function freshness(status: Status, now: Date): { ok: boolean; text: string } {
+export function freshness(status: Status, now: Date, updates: Updates = "twice"): { ok: boolean; text: string } {
   const sources = Object.entries(status.sources);
   const when = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  const late = sources.filter(([, s]) => s.stale || !s.lastSuccess || now.getTime() - Date.parse(s.lastSuccess) > STALE_AFTER_MS);
+  const late = sources.filter(([, s]) => s.stale || !s.lastSuccess || (updates !== "manual" && now.getTime() - Date.parse(s.lastSuccess) > STALE_AFTER_MS));
   if (!sources.length) return { ok: false, text: "No update has finished yet." };
   if (late.length) return { ok: false, text: late.map(([n, s]) => `${SOURCE_NAMES[n] ?? n} is out of date: ${s.lastSuccess ? `last read ${when(s.lastSuccess)}` : "never read"}.`).join(" ") };
   return { ok: true, text: `Updated ${when(sources.map(([, s]) => s.lastSuccess!).sort((a, b) => Date.parse(a) - Date.parse(b))[0])}` };
@@ -162,4 +174,33 @@ export function googleLink(item: Pick<CalItem, "title" | "time" | "end">, date: 
   const end = start >= 23 * 60 ? 23 * 60 + 59 : start + 60;
   const dates = start < 0 ? `${compact(date)}/${compact(plusDays(item.end ?? date, 1))}` : `${compact(date)}${clock(start)}/${compact(date)}${clock(end)}`;
   return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: item.title, dates, ctz: "America/Chicago" })}`;
+}
+
+export function updateLabel(updating: boolean, progress: { done: number; total: number } | null) {
+  if (updating && progress) return `Summarizing teacher emails: ${progress.done} of ${progress.total}`;
+  return updating ? "Updating…" : "Refresh";
+}
+
+export function setupSteps(kids: { school: string }[], schools: { id: string; system: string }[]): SetupStep[] {
+  const systems = new Set(kids.map(k => schools.find(s => s.id === k.school)?.system));
+  const steps: SetupStep[] = ["kids", "gmail"];
+  if (systems.has("oprfhs") || systems.has("d97")) steps.push("sites");
+  steps.push("calendar");
+  return steps;
+}
+
+/** Whether every kid has what the school sites need. */
+export const kidsReady = (s: { parents: string[]; students: { firstName: string; lastName: string; school: string; grade: number | "" }[] }) =>
+  s.parents.length > 0 && s.students.every(k => k.firstName && k.lastName && k.school && k.grade !== "");
+
+/** What was chosen but isn't connected yet, in words for the page. */
+export function missing(settings: { gmail: string; familyCalendar: boolean; summaries: boolean; summarizer?: string; students: { canvas?: boolean }[] },
+  guide: { skyward: { id: string; name: string }[]; canvas: { id: string; name: string; index: number }[] }, saved: Set<string>): string[] {
+  const ai = settings.summaries ? settings.summarizer ?? "gemini" : "";
+  return [
+    ...(settings.gmail && saved.has("gmail") ? [] : ["Gmail"]),
+    ...guide.skyward.filter(k => !saved.has(`skyward-${k.id}`)).map(k => `${k.name}’s Skyward`),
+    ...guide.canvas.filter(k => settings.students[k.index]?.canvas && !saved.has(`canvas-${k.id}`)).map(k => `${k.name}’s Canvas`),
+    ...(settings.familyCalendar && !saved.has("calendar") ? ["Google Calendar"] : []),
+    ...(ai === "gemini" && !saved.has("gemini") ? ["Gemini"] : ai === "own" && !saved.has("own-ai") ? ["Your own AI"] : [])];
 }

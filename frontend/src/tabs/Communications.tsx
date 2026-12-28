@@ -1,10 +1,10 @@
 import { ExternalLink, Sparkles } from "lucide-react";
-import { day, freshness, sortMail } from "../logic";
+import { day, freshness, sortMail, type Updates } from "../logic";
 import type { Mail, Message, StudentId } from "../types";
 import { Empty, Pill } from "../ui";
 
-export function Communications({ mail, id }: { mail: Mail; id: StudentId }) {
-  const { todo, rest } = sortMail(mail.messages, id, new Date()), fresh = freshness(mail.status, new Date());
+export function Communications({ mail, id, updates = "twice" }: { mail: Mail; id: StudentId; updates?: Updates }) {
+  const { todo, rest } = sortMail(mail.messages, id, new Date()), fresh = freshness(mail.status, new Date(), updates);
   return (
     <div className="space-y-5">
       <p className="text-sm secondary">AI wrote these summaries, so check the original email before you act.</p>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attendanceDays, average, calendar, comingUp, courseName, freshness, googleLink, periods, personName, sortMail, sortMissing, termColumns, termName, trend, upcomingFrom, weekChange } from "./logic";
+import { attendanceDays, average, calendar, comingUp, courseName, freshness, googleLink, periods, personName, setupSteps, sortMail, sortMissing, termColumns, termName, trend, updatesText, upcomingFrom, updateLabel, weekChange, kidsReady, missing } from "./logic";
 import type { Assignment, CalEvent, ClassItem, Classroom, Course, Message, Snapshot, State, Status } from "./types";
 
 const course = (o: Partial<Course>): Course => ({ courseId: "c", name: "Art", teacher: "", period: "1", term: "Q2", grade: "B", percent: 80,
@@ -176,5 +176,85 @@ describe("upcomingFrom", () => {
     expect(upcomingFrom("canvas", doc).waiting).toBe("Canvas last read Dec 14");
     expect(upcomingFrom("classroom", null)).toEqual({ name: "Google Classroom", short: "Classroom", waiting: "Waiting for Classroom emails" });
     expect(upcomingFrom(undefined, doc).waiting).toBe("Last Classroom email: Dec 14");
+  });
+});
+
+describe("updateLabel", () => {
+  it("offers an update when nothing is running", () => expect(updateLabel(false, null)).toBe("Refresh"));
+  it("says updating while it runs", () => expect(updateLabel(true, null)).toBe("Updating…"));
+  it("counts the teacher emails as they are summarized", () => expect(updateLabel(true, { done: 12, total: 40 })).toBe("Summarizing teacher emails: 12 of 40"));
+});
+
+describe("updatesText", () => {
+  it("describes each choice", () => {
+    expect(updatesText("manual")).toBe("Updates only when you press Refresh");
+    expect(updatesText("daily")).toBe("Updates daily around 6 PM");
+    expect(updatesText("twice")).toBe("Updates daily around 8 AM and 6 PM");
+    expect(updatesText("often")).toBe("Updates every 4 hours from 6 AM to 10 PM");
+  });
+});
+
+describe("freshness with manual updates", () => {
+  const status = (stale: boolean, last = "2026-12-13T18:31:00-06:00"): Status => ({ sources: { skyward: { lastAttempt: last, lastSuccess: last, error: stale ? "x" : null, stale } } });
+  it("is fine with old data when updates are manual", () => expect(freshness(status(false), new Date("2026-12-20T08:00:00-06:00"), "manual").ok).toBe(true));
+  it("warns about a failed source even when manual", () => expect(freshness(status(true), new Date("2026-12-20T08:00:00-06:00"), "manual").ok).toBe(false));
+  it("warns about a source never read even when manual", () =>
+    expect(freshness({ sources: { skyward: { lastAttempt: "2026-12-13T18:31:00-06:00", lastSuccess: null, error: null, stale: false } } }, new Date("2026-12-20T08:00:00-06:00"), "manual").ok).toBe(false));
+});
+
+describe("setupSteps", () => {
+  const schools = [
+    { id: "oprfhs", system: "oprfhs" },
+    { id: "d97", system: "d97" },
+  ];
+  
+  it("lists kids, gmail, sites, calendar when one kid uses Skyward", () => {
+    const kids = [{ school: "oprfhs" }];
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "sites", "calendar"]);
+  });
+  
+  it("lists kids, gmail, sites, calendar when one kid uses Canvas", () => {
+    const kids = [{ school: "d97" }];
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "sites", "calendar"]);
+  });
+  
+  it("lists kids, gmail, sites, calendar when kids use both systems", () => {
+    const kids = [{ school: "oprfhs" }, { school: "d97" }];
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "sites", "calendar"]);
+  });
+  
+  it("lists kids, gmail, calendar when no school is chosen", () => {
+    const kids = [{ school: "" }];
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "calendar"]);
+  });
+  
+  it("lists kids, gmail, calendar when kids choose schools not in the list", () => {
+    const kids = [{ school: "other" }];
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "calendar"]);
+  });
+});
+
+describe("missing", () => {
+  const guide = { skyward: [{ id: "ava", name: "Ava" }], canvas: [{ id: "ben", name: "Ben", index: 1 }] };
+  const settings = { gmail: "a@example.com", familyCalendar: true, summaries: true, summarizer: "own", students: [{}, { canvas: true }] };
+  it("names everything that was chosen but isn’t connected", () => {
+    expect(missing(settings, guide, new Set())).toEqual(["Gmail", "Ava’s Skyward", "Ben’s Canvas", "Google Calendar", "Your own AI"]);
+    expect(missing(settings, guide, new Set(["gmail", "skyward-ava", "canvas-ben", "calendar", "own-ai"]))).toEqual([]);
+  });
+  it("asks only for what was chosen", () => {
+    const less = { ...settings, familyCalendar: false, students: [{}, {}] };
+    expect(missing({ ...less, summarizer: "builtin" }, guide, new Set(["gmail", "skyward-ava"]))).toEqual([]);
+    expect(missing({ ...less, summaries: false }, guide, new Set(["gmail", "skyward-ava"]))).toEqual([]);
+    expect(missing({ ...less, summarizer: undefined }, guide, new Set(["gmail", "skyward-ava"]))).toEqual(["Gemini"]);
+    expect(missing({ ...less, gmail: "", summaries: false }, guide, new Set(["gmail", "skyward-ava"]))).toEqual(["Gmail"]);
+  });
+});
+
+describe("kidsReady", () => {
+  const kid = { firstName: "Ava", lastName: "Doe", school: "oprfhs", grade: 0 as number | "" };
+  it("accepts kindergarten, and needs every box", () => {
+    expect(kidsReady({ parents: ["Pat"], students: [kid] })).toBe(true);
+    expect(kidsReady({ parents: [], students: [kid] })).toBe(false);
+    for (const gap of [{ firstName: "" }, { lastName: "" }, { school: "" }, { grade: "" as const }]) expect(kidsReady({ parents: ["Pat"], students: [kid, { ...kid, ...gap }] })).toBe(false);
   });
 });

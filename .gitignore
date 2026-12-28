@@ -24,3 +24,5 @@ build/
 .firebaserc
 release/
 /web/
+# Large AI files, fetched by package/fetch-vendor.sh and never committed
+vendor/

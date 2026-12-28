@@ -1,4 +1,5 @@
 """The setup page's server, with pretend outside services."""
+import copy
 import json
 import threading
 import urllib.error
@@ -70,18 +71,19 @@ def test_files_outside_the_website_are_not_served(site):
 def test_a_password_is_saved_only_if_it_works_and_never_shown(site, monkeypatch):
     class Box:
         def __init__(self, address, password):
-            if password != "goodpassword":
+            if password != "abcdefghijklmnop":
                 raise server.gmail.GmailRejected("Gmail did not accept this address and app password")
 
         def close(self):
             pass
     monkeypatch.setattr(server.gmail, "Mailbox", Box)
-    code, text = site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "wrong"})
-    assert code == 400 and "did not accept" in text and not site.saved
-    assert site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "good password"})[0] == 200
-    assert site.saved == {"gmail": "goodpassword"}
+    code, reply = site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "wrongwrongwrongw"})
+    text = json.loads(reply)["error"]
+    assert code == 400 and "Google didn’t accept that" in text and not site.saved
+    assert site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "abcd efgh ijkl mnop"})[0] == 200
+    assert site.saved == {"gmail": "abcdefghijklmnop"}
     state = site.call("/api/setup")[1]
-    assert json.loads(state)["saved"] == ["gmail"] and "goodpassword" not in state
+    assert json.loads(state)["saved"] == ["gmail"] and "abcdefghijklmnop" not in state
 
 
 def test_gemini_needs_agreement(site, monkeypatch):
@@ -132,7 +134,7 @@ def test_removing_deletes_passwords_settings_and_data(site):
 
 def test_unexpected_problems_do_not_reveal_details(site, monkeypatch):
     monkeypatch.setattr(server.gmail, "Mailbox", lambda *a: 1 / 0)
-    code, text = site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "p"})
+    code, text = site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "abcdefghijklmnop"})
     assert code == 500 and "zero" not in text
 
 
@@ -199,3 +201,26 @@ def test_the_dashboard_shows_canvas_work_only_while_it_is_on(site):
 def test_setup_lists_the_kids_who_can_use_canvas(site):
     reply = json.loads(site.call("/api/guide", {"settings": FAMILY})[1])
     assert reply["canvas"] == [{"id": "ben", "name": "Ben", "index": 1}, {"id": "cal", "name": "Cal", "index": 2}]
+
+
+def test_builtin_summarizer_needs_no_ai_key(site, fake_vendor):
+    """When summarizer is builtin, finish() does not require gemini or own-ai keys."""
+    site.saved["gmail"] = "password"
+    settings = copy.deepcopy(FAMILY) | {"summarizer": "builtin", "students": FAMILY["students"][1:]}
+    code, text = site.call("/api/finish", {"settings": settings})
+    assert code == 200, f"Expected 200, got {code}: {text}"
+    # No gemini or own-ai keys should be required or saved
+    assert "gemini" not in site.saved
+    assert "own-ai" not in site.saved
+
+
+def test_switching_to_builtin_deletes_saved_ai_keys(site, fake_vendor):
+    """Switching to builtin deletes saved Gemini and own-AI keys."""
+    site.saved |= {"gmail": "p", "gemini": "k", "own-ai": "own-key"}
+    settings = copy.deepcopy(FAMILY) | {"summarizer": "builtin", "students": FAMILY["students"][1:]}
+    code, text = site.call("/api/finish", {"settings": settings})
+    assert code == 200, f"Expected 200, got {code}: {text}"
+    # Gemini and own-ai keys should be deleted
+    assert "gemini" not in site.saved
+    assert "own-ai" not in site.saved
+    assert "gmail" in site.saved

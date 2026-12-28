@@ -71,3 +71,27 @@ def test_settings_survive_saving_and_damage_is_explained(tmp_path):
         household.load(tmp_path / "bad.json")
     household.save(FAMILY, tmp_path / "ok.json")
     assert household.load(tmp_path / "ok.json") == make()
+
+
+def test_summarizer_builtin_is_accepted():
+    """household.build() accepts "summarizer": "builtin"."""
+    students, config = make(summarizer="builtin")
+    assert config["summarizer"] == "builtin"
+
+
+def test_summarizer_gemini_is_accepted():
+    """household.build() still accepts "summarizer": "gemini"."""
+    students, config = make(summarizer="gemini")
+    assert config["summarizer"] == "gemini"
+
+
+def test_summarizer_own_is_accepted():
+    """household.build() still accepts "summarizer": "own"."""
+    students, config = make(summarizer="own")
+    assert config["summarizer"] == "own"
+
+
+def test_summarizer_invalid_is_rejected():
+    """household.build() rejects an invalid summarizer."""
+    with pytest.raises(household.SetupError, match="Choose which AI"):
+        make(summarizer="invalid")

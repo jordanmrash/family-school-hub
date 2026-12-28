@@ -20,11 +20,12 @@ import keychain
 import pipeline
 import summaries
 from sources import calendars, canvas, family
-from llm import runner
+from llm import builtin, runner
 from runstate import CHICAGO, STATE_DIR, RunState, SkywardGuard
 from sources import gmail, skyward
 
 TIME_LIMIT = 15 * 60
+SUMMARY_LIMIT = 3 * 60 * 60  # the built-in AI can be slow on an old computer, and nothing else is waiting for it
 log = logging.getLogger("sync")
 
 
@@ -121,18 +122,60 @@ def run_canvas(store, students, config, now):
 
 
 def run_summaries(store, students, config, now):
-    days, ai, box = look_back(store, ["parents"], "summaries", config, now), runner.ai(config, students), gmail.service(config)
+    ours = config["summarizer"] == "builtin"
+    ai = None if ours else runner.ai(config, students)  # before Gmail opens: a missing key shows early, and its time starts now
+    days, box = look_back(store, ["parents"], "summaries", config, now), gmail.service(config)
     try:
         ids = box.search(gmail.personal_search(days, students, config["classroom_forwarders"]))
         emails = [box.get(i) for i in summaries.pending(store.collection("internal", "ingest_log"), ids)]
     finally:
         box.close()  # Gmail drops idle connections, and the summaries take a while
-    summaries.save(store, emails, lambda mail, text: runner.summarize(mail, text, ai), now, config["gmail"])
+    if ours:
+        store.write("parents", "meta", {"summary_progress": {"done": 0, "total": len(emails)}})
+    try:
+        if not ours:
+            summaries.save(store, emails, lambda mail, text: runner.summarize(mail, text, ai), now, config["gmail"])
+        elif emails:  # the engine takes memory, so start it only when there is work
+            with builtin.Engine() as engine:
+                summaries.save(store, emails, counted(store, len(emails), patient(config, students, engine)), now, config["gmail"])
+    finally:
+        if ours:
+            store.write("parents", "meta", {"summary_progress": None})
     box = gmail.service(config)
     try:
         summaries.mark_replies(store, box.replied, now)
     finally:
         box.close()
+
+
+def counted(store, total, ask):
+    """Runs ask and keeps count of the emails handled so far, so the dashboard can show the round's progress."""
+    done = 0
+
+    def step(mail, text):
+        nonlocal done
+        try:
+            return ask(mail, text)
+        finally:
+            done += 1
+            store.write("parents", "meta", {"summary_progress": {"done": done, "total": total}})
+    return step
+
+
+def patient(config, students, engine):
+    """Asks the built-in AI. If the engine stopped and could be started again, asks once more."""
+    ai = runner.ai(config, students, engine)
+
+    def ask(mail, text):
+        nonlocal ai
+        try:
+            return runner.summarize(mail, text, ai)
+        except runner.ModelUnavailable:
+            if not engine.recover():
+                raise
+            ai = runner.ai(config, students, engine)  # it has a new address and key, for this email and all later ones
+            return runner.summarize(mail, text, ai)
+    return ask
 
 
 def run_calendar(store, students, config, now):
@@ -196,6 +239,13 @@ def give_up(state, names, now) -> None:
     os._exit(1)
 
 
+def rounds(names, config) -> list:
+    """The built-in AI goes last, by itself, so grades are saved first and it can take its time."""
+    if config["summarizer"] == "builtin" and "summaries" in names:
+        return [(part, limit) for part, limit in (([n for n in names if n != "summaries"], TIME_LIMIT), (["summaries"], SUMMARY_LIMIT)) if part]
+    return [(names, TIME_LIMIT)]
+
+
 def main() -> int:
     args = argparse.ArgumentParser()
     args.add_argument("--if-stale", action="store_true")
@@ -220,17 +270,21 @@ def main() -> int:
             names = names_to_run(state, names, now)
             if not names:
                 return 0
-        watchdog = threading.Timer(TIME_LIMIT, give_up, (state, names, now))
-        watchdog.daemon = True
-        watchdog.start()
-        try:
-            from store.local import Local
-            results = sync(Local(), names, students, config, now, state)
-        except Exception as error:
-            log.error("sync stopped: %s", describe(error))
-            return 1
-        finally:
-            watchdog.cancel()
+        from store.local import Local
+        if config["summarizer"] == "builtin":
+            Local().write("parents", "meta", {"summary_progress": None})  # a cut-off update must not leave progress behind
+        results = {}
+        for part, limit in rounds(names, config):
+            watchdog = threading.Timer(limit, give_up, (state, part, now))
+            watchdog.daemon = True
+            watchdog.start()
+            try:
+                results |= sync(Local(), part, students, config, now, state)
+            except Exception as error:
+                log.error("sync stopped: %s", describe(error))
+                return 1
+            finally:
+                watchdog.cancel()
     log.info("finished: %s", {k: v or "ok" for k, v in results.items()})
     return int(any(results.values()))
 

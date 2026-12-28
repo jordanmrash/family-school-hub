@@ -105,12 +105,12 @@ def test_status_lists_only_what_each_kid_uses():
 
 
 def test_ai_instructions_describe_this_family():
-    text, schema = runner.prompt(CONFIG["parents"], STUDENTS), runner.schema(STUDENTS)
+    text, schema = runner.prompt(CONFIG["parents"], STUDENTS, runner.RULES), runner.schema(STUDENTS)
     assert "Pat and Kim" in text and "Ava (also Avery), 10th grade, Oak Park and River Forest High School (OPRFHS)" in text
     assert "Ben (also Benjamin), 7th grade, Percy Julian Middle School (Julian, District 97)" in text
     assert schema["properties"]["student"]["enum"] == ["ava", "ben", "cal", "both"]
     one = {"ben": STUDENTS["ben"]}
-    assert "one busy parent, Pat" in runner.prompt(CONFIG["parents"][:1], one) and runner.schema(one)["properties"]["student"]["enum"] == ["ben", "both"]
+    assert "one busy parent, Pat" in runner.prompt(CONFIG["parents"][:1], one, runner.RULES) and runner.schema(one)["properties"]["student"]["enum"] == ["ben", "both"]
 
 
 def test_a_new_kid_gets_the_long_first_look_back():

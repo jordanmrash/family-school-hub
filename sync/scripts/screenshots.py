@@ -27,6 +27,7 @@ with sync_playwright() as p:
     subprocess.run([sys.executable, str(Path(__file__).with_name("demo_data.py"))], check=True)
     page.reload()
     page.get_by_text("Course Snapshot").wait_for()
+    page.get_by_role("button", name="Hide this").click()
     shoot("dashboard")
     for tab, name in (("Calendar", "calendar"), ("Communications", "messages")):
         page.get_by_role("navigation").get_by_role("button", name=tab).click()
