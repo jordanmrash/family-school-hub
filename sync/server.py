@@ -15,8 +15,10 @@ import guides
 import hardware
 import household
 import keychain
+import pipeline
 from llm import builtin, runner
-from runstate import CHICAGO, SkywardGuard
+from notify import explain
+from runstate import CHICAGO, RunState, SkywardGuard
 from schools import SCHOOLS
 from sources import canvas, family, gmail, skyward
 from store.local import Local
@@ -27,6 +29,7 @@ ROOT = appdir.ROOT
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
 MAX_BODY = 100_000
 SNAPSHOTS = 31
+NOT_CONNECTED = household.SKYWARD_NOT_CONNECTED
 log = logging.getLogger("app")
 
 
@@ -110,7 +113,28 @@ def dashboard() -> dict:
         mail["family"] = plans["events"]
     progress = store.get("parents", "meta", "summary_progress") if config["summarizer"] == "builtin" and updater.running() else None
     return {"students": students, "mail": mail, "updating": updater.running(), "progress": progress, "updates": settings().get("updates", "twice"),
+            "problems": problems(store, kids, config), "waiting": waiting(store, kids),
             "checklist": {"guides": checklist_guides(kids, config), "done": [], "hidden": False} | settings().get("checklist", {})}
+
+
+def problems(store, kids: dict, config: dict) -> list[dict]:
+    """What needs the family's attention, each said once. Leaves out anything they have turned off."""
+    found, used = {}, household.sources(kids, config)
+    runs, now = RunState(appdir.HOME / "runs.json", config["run_at"]), datetime.now(CHICAGO)
+    for owner, sources in pipeline.uses(kids).items():
+        for source, entry in ((store.get(owner, "meta", "sync_status") or {}).get("sources") or {}).items():
+            if source in used and source in sources and entry.get("error") and NOT_CONNECTED not in entry["error"]:
+                found.setdefault(source, explain(source, entry["error"]) + (" The app will try again by itself." if runs.due(source, now) else ""))
+    # Whether a sign-in is saved can change after an update, so ask the storage instead of the last update.
+    missing = [] if keychain.has("skyward") else [p["name"] for k, p in kids.items() if p["portal"] == "skyward" and not keychain.has(f"skyward-{k}")]
+    return [{"source": s, "text": t} for s, t in found.items()] + [{"source": "skyward", "text": f"{name}’s {NOT_CONNECTED}"} for name in missing]
+
+
+def waiting(store, kids: dict) -> list[dict]:
+    """The kids with no grades yet, and what has to happen first."""
+    first = {"skyward": "the first Skyward update", "powerschool": "the first PowerSchool emails arrive"}
+    return [{"id": k, "name": p["name"], "text": f"{p['name']}’s grades will appear after {first[p['portal']]}."}
+            for k, p in kids.items() if not store.get(k, "meta", "current_state")]
 
 
 def checklist_guides(kids: dict, config: dict) -> list[dict]:
@@ -174,7 +198,20 @@ def connect(body: dict) -> dict:
         guard.reset()
     else:
         raise household.SetupError("Unknown connection")
+    if _in_use(kind, body.get("student")):
+        updater.stop()  # it's using the old sign-in
+        updater.start()
     return {"ok": True}
+
+
+def _in_use(kind: str, student) -> bool:
+    """Whether the saved family uses this connection, so a corrected one is read right away. Gmail's address is saved next, which starts an update."""
+    if kind == "gmail" or not settings():
+        return False
+    kids, config = household.load()
+    kid = kids.get(student) or {}
+    return {"skyward": kid.get("portal") == "skyward", "canvas": bool(kid.get("canvas")), "calendar": config["family_calendar"]}.get(
+        kind, config["summaries"] and config["summarizer"] == kind.removesuffix("-ai"))
 
 
 def finish(body: dict) -> dict:
@@ -186,7 +223,6 @@ def finish(body: dict) -> dict:
     gemini, own = (config["summaries"] and config["summarizer"] == choice for choice in ("gemini", "own"))
     missing = [w for w, need, name in (("Gmail", True, "gmail"), ("Google Calendar", config["family_calendar"], "calendar"), ("Gemini", gemini, "gemini"), ("Your own AI", own, "own-ai"))
                if need and not keychain.has(name)]
-    missing += [f"{p['name']}’s Skyward" for k, p in kids.items() if p["portal"] == "skyward" and not keychain.has(f"skyward-{k}")]
     missing += [f"{p['name']}’s Canvas" for k, p in kids.items() if p["canvas"] and not keychain.has(f"canvas-{k}")]
     if missing:
         raise household.SetupError(f"Still to connect: {', '.join(missing)}")

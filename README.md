@@ -140,7 +140,7 @@ You'll need about 20 minutes and:
 
 1. Install the app (see [Install the app](#install-the-app) above), or download **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases) for the older version.
 2. Open the app. Setup starts by itself.
-3. Follow the four setup steps: your family, Gmail, school sites (if needed), and Google Calendar.
+3. Follow the four setup steps: your family, Gmail, school sites (if needed), and Google Calendar. If you don't have a Skyward password handy, choose **Skip for now** and add it later in Settings.
 4. After setup, the dashboard shows a checklist for turning on each school's daily emails. Do those when you have a few minutes.
 
 No account with a school service yet? [School services](docs/SCHOOL_SERVICES.md) explains what each one is, how to sign up and which settings to choose.

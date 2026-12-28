@@ -18,6 +18,8 @@ export function Checklist({ list, changed }: { list: List; changed: () => void }
     <Problem>{error}</Problem>
     <ul className="space-y-2">{list.guides.map(g => <li key={g.id} className="subtle rounded-xl p-3 flex gap-3 items-start text-sm">
       <input type="checkbox" className="mt-0.5 w-4 h-4 shrink-0" aria-label={`${g.title} is on`} checked={done.has(g.id)} onChange={() => tick(g.id)} />
-      <details className="min-w-0 flex-1"><summary className="font-semibold cursor-pointer">{g.title}{!g.needed && " (optional)"}</summary><div className="space-y-2 pt-3"><Steps items={g.steps} /><p className="text-xs muted">{g.why}</p></div></details></li>)}</ul>
+      <details className="min-w-0 flex-1"><summary className="font-semibold cursor-pointer">{g.title}{!g.needed && " (optional)"}</summary><div className="space-y-2 pt-3">
+        <a href={g.link} target="_blank" rel="noreferrer" className={`${plain} inline-flex items-center`}>Open {g.site}</a>
+        <Steps items={g.steps} /><p className="text-xs muted">{g.why}</p></div></details></li>)}</ul>
   </section>;
 }

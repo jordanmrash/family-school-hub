@@ -25,6 +25,7 @@ with sync_playwright() as p:
     page.get_by_text("How many kids?").wait_for()
     shoot("setup")
     subprocess.run([sys.executable, str(Path(__file__).with_name("demo_data.py"))], check=True)
+    server.keychain.has = lambda name: True  # the invented family has connected everything
     page.reload()
     page.get_by_text("Course Snapshot").wait_for()
     page.get_by_role("button", name="Hide this").click()

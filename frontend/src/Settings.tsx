@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { CalendarForm } from "./CalendarForm";
 import { finish, remove, saveChecklist, type Checklist, type SetupState } from "./data";
 import { useFamily } from "./family";
-import { box, plain, primary, Problem } from "./forms";
+import { box, Field, plain, primary, Problem } from "./forms";
 import { GmailStep } from "./GmailStep";
 import { KidsFields } from "./KidsFields";
 import { missing, UPDATE_CHOICES, updatesText, type Updates } from "./logic";
@@ -19,6 +19,7 @@ export function Settings({ state, checklist, close }: { state: SetupState; check
   const [removing, setRemoving] = useState<"" | "ask" | "gone">("");
   const changed = JSON.stringify(settings) !== before;
   const left = guide ? missing(settings, guide, saved) : [];
+  const blocked = !!guide && missing(settings, { ...guide, skyward: [] }, saved).length > 0; // Skyward may wait
   const updates = settings.updates ?? "twice";
 
   const save = async () => {
@@ -43,7 +44,11 @@ export function Settings({ state, checklist, close }: { state: SetupState; check
         <div className="flex flex-wrap gap-3"><button type="button" className={plain} onClick={() => setLeaving(false)}>Keep editing</button><button type="button" className={plain} onClick={close}>Close without saving</button></div></div>}
 
       <Section title="Your family"><KidsFields settings={draft} change={change} editKid={editKid} schools={state.schools} /></Section>
-      <Section title="Gmail"><GmailStep address={settings.gmail} saved={saved.has("gmail")} onSaved={newGmail} /></Section>
+      <Section title="Gmail">
+        <GmailStep address={settings.gmail} saved={saved.has("gmail")} onSaved={newGmail} />
+        <Field label="Other addresses that forward school email to you (optional)" defaultValue={(settings.forwarders ?? []).join(", ")} onChange={e => change({ forwarders: e.target.value.split(",").map(f => f.trim()).filter(Boolean) })}
+          hint="For example, another parent’s Gmail. Separate two with a comma. Works for Google Classroom summaries and teacher emails." />
+      </Section>
       {guide && (guide.skyward.length > 0 || guide.canvas.length > 0) && <Section title="School sites"><Sites guide={guide} settings={settings} editKid={editKid} saved={saved} keep={keep} /></Section>}
       {checklist?.hidden && <Section title="School emails"><p className="secondary text-sm">The list of school emails to turn on is put away.</p>
         <button type="button" className={plain} disabled={changed} onClick={() => saveChecklist(checklist.done, false).then(close, e => setError(e.message))}>Show the checklist</button>
@@ -60,8 +65,8 @@ export function Settings({ state, checklist, close }: { state: SetupState; check
       <div className="card p-4 sticky bottom-4 space-y-3" style={{ background: "var(--surface)" }}>
         <Problem>{error || problem}</Problem>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={primary} disabled={busy || !changed || !ready || !guide || left.length > 0} onClick={save}>{busy ? "Saving…" : "Save"}</button>
-          <p role="status" className="text-sm secondary">{!ready ? "Fill in every kid’s name, grade and school." : left.length ? `Still to connect: ${left.join(", ")}` : changed ? "The dashboard updates after you save." : "Nothing to save."}</p></div>
+          <button type="button" className={primary} disabled={busy || !changed || !ready || !guide || blocked} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+          <p role="status" className="text-sm secondary">{!ready ? "Fill in every kid’s name, grade and school." : left.length ? `Still to connect: ${left.join(", ")}.${blocked || !changed ? "" : " You can save now and do it later."}` : changed ? "The dashboard updates after you save." : "Nothing to save."}</p></div>
       </div>
 
       <Section title="Remove this app">{removing === "ask"

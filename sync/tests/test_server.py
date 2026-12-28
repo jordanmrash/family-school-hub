@@ -103,7 +103,7 @@ def test_skyward_sign_in_is_saved_for_the_right_kid(site, monkeypatch):
 
 def test_setup_finishes_only_when_everything_chosen_is_connected(site):
     code, text = site.call("/api/finish", {"settings": FAMILY})
-    assert code == 400 and "Gmail" in text and "Gemini" in text and "Ava’s Skyward" in json.loads(text)["error"]
+    assert code == 400 and "Gmail" in text and "Gemini" in text
     site.saved["gmail"] = "p"
     assert site.call("/api/finish", {"settings": SMALL})[0] == 200
     assert site.updates and json.loads(site.call("/api/setup")[1])["settings"]["students"][0]["nickname"] == "Ben"

@@ -38,5 +38,6 @@ function SkywardForm({ kid, settings, saved, onSaved }: { kid: { id: string; nam
       body={() => ({ kind: "skyward", student: kid.id, username, password, settings })}>
       <Field label="Skyward username" value={username} onChange={e => setUsername(e.target.value)} required />
       <Field label="Skyward password" type="password" value={password} onChange={e => setPassword(e.target.value)} required />
+      <p className="text-sm"><Out to="https://skyward.iscorp.com/scripts/wsisa.dll/WService=wseduoakparkrfil/skyportforgot.w">Forgot the username or password?</Out></p>
     </Connect></div>;
 }

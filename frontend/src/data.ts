@@ -5,13 +5,13 @@ export interface Kid { firstName: string; lastName: string; nickname: string; sc
 export interface Settings { parents: string[]; students: Kid[]; gmail: string; summaries: boolean; summarizer?: "gemini" | "own" | "builtin"; familyCalendar: boolean; forwarders: string[]; updates?: Updates }
 export interface School { id: string; name: string; system: string; tested: boolean }
 export interface SetupState { settings: Settings | null; saved: string[]; updating: boolean; builtin: boolean; schools: School[] }
-export interface Guide { id: string; title: string; needed: boolean; steps: string[]; why: string }
+export interface Guide { id: string; title: string; needed: boolean; steps: string[]; why: string; site: string; link: string }
 /** What this family still has to connect. index is the kid's place in the settings. */
 export interface SetupGuide { guides: Guide[]; skyward: { id: string; name: string }[]; canvas: { id: string; name: string; index: number }[] }
 /** What this computer has, and the one AI setup that should suit it, if any. */
 export interface Hardware { computer: string; fits: boolean; model: string | null; size: number | null; reason: string; running: boolean; ready: boolean; programs: AiProgram[] }
 export interface AiProgram { name: string; address: string; running: boolean; locked: boolean; models: string[] }
-export interface Hub { students: Record<StudentId, StudentData>; mail: Mail; updating: boolean; progress: { done: number; total: number } | null; updates: Updates; checklist: Checklist }
+export interface Hub { students: Record<StudentId, StudentData>; mail: Mail; updating: boolean; progress: { done: number; total: number } | null; updates: Updates; checklist: Checklist; problems: { source: string; text: string }[]; waiting: { id: string; name: string; text: string }[] }
 /** The school emails to turn on, which are done, and whether the family has put the list away. */
 export interface Checklist { guides: Guide[]; done: string[]; hidden: boolean }
 

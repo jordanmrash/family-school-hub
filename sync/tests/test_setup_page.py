@@ -257,8 +257,8 @@ def test_unsaved_changes_are_not_lost_by_accident(settled):
 def test_a_new_school_shows_what_it_needs(settled):
     page = settled.page
     page.get_by_role("group", name="Kid 2").get_by_role("combobox", name=SCHOOL).select_option("oprfhs")
-    expect(page.get_by_text("Still to connect: Ben’s Skyward")).to_be_visible()
-    expect(page.get_by_role("button", name="Save")).to_be_disabled()
+    expect(page.get_by_text("Still to connect: Ben’s Skyward. You can save now and do it later.")).to_be_visible()
+    expect(page.get_by_role("button", name="Save")).to_be_enabled()
     section(page, "School sites").get_by_label("Skyward username").fill("ben")
     section(page, "School sites").get_by_label("Skyward password").fill("pretend")
     press(page, "Connect Skyward")

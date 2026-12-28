@@ -5,18 +5,22 @@
   main.py --only gmail|skyward|canvas|summaries|calendar|family
 """
 import argparse
+import ctypes
 import json
 import logging
 import os
 import socket
+import subprocess
 import sys
 import threading
+import time
 from datetime import datetime, timedelta
 from logging.handlers import RotatingFileHandler
 
 import appdir
 import household
 import keychain
+from notify import explain, notify
 import pipeline
 import summaries
 from sources import calendars, canvas, family
@@ -26,6 +30,7 @@ from sources import gmail, skyward
 
 TIME_LIMIT = 15 * 60
 SUMMARY_LIMIT = 3 * 60 * 60  # the built-in AI can be slow on an old computer, and nothing else is waiting for it
+NAP = 5  # seconds of sleep that count as "the computer went to sleep"
 log = logging.getLogger("sync")
 
 
@@ -33,10 +38,47 @@ class Paused(RuntimeError):
     pass
 
 
+class NotConnected(Paused):
+    """A kid has no saved sign-in at all. Not a failure — just not set up yet."""
+    pass
+
+
 def describe(error: Exception) -> str:
     """Our own messages are safe to store; others could quote private data, so only name them."""
     ours = (Paused, skyward.SkywardError, keychain.SecretUnavailable, runner.ModelUnavailable, calendars.FeedError, family.CalendarError, canvas.CanvasError, gmail.GmailError, pipeline.FormatChanged, household.SetupError)
     return str(error) if isinstance(error, ours) else type(error).__name__
+
+
+def time_asleep() -> float:
+    """Seconds this computer has slept since it started."""
+    if appdir.WINDOWS:
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetTickCount64.restype = ctypes.c_uint64
+        tick = kernel32.GetTickCount64() / 1000.0
+        unbiased = ctypes.c_ulonglong(0)
+        kernel32.QueryUnbiasedInterruptTime(ctypes.byref(unbiased))
+        return tick - unbiased.value / 10_000_000.0
+    return time.clock_gettime(time.CLOCK_MONOTONIC) - time.clock_gettime(time.CLOCK_UPTIME_RAW)
+
+
+def pmset(topic: str) -> str:
+    """The output of /usr/bin/pmset -g <topic>, or "" on any error."""
+    try:
+        result = subprocess.run(["/usr/bin/pmset", "-g", topic], capture_output=True, text=True, timeout=5)
+        return result.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def awake() -> bool:
+    """True when the computer is fully awake and not on battery (Mac) or always (Windows)."""
+    if appdir.WINDOWS:
+        return True
+    battery = pmset("batt")
+    if "Battery Power" in battery:
+        state = pmset("systemstate")
+        return "Graphics" in (state or "Graphics")
+    return True
 
 
 def online() -> bool:
@@ -48,9 +90,15 @@ def online() -> bool:
 
 
 def names_to_run(state, names, now) -> list:
-    """What is due. Without internet, wait for the next check instead of using up a try."""
-    due = [n for n in names if state.due(n, now)]
-    return due if due and online() else []
+    """What is due and rested. Without internet, wait. Skip Skyward if the Mac is half-awake."""
+    due = [n for n in names if state.due(n, now) and state.rested(n, now)]
+    if not due:
+        return []
+    if not online():
+        return []
+    if "skyward" in due and not awake():
+        due = [n for n in due if n != "skyward"]
+    return due
 
 
 def look_back(store, owners, source, config, now) -> int:
@@ -84,10 +132,13 @@ def read_skyward(student, profile) -> dict:
         saved = keychain.load(name)
     except keychain.SecretUnavailable:
         name = "skyward"
-        saved = keychain.load(name)
+        try:
+            saved = keychain.load(name)
+        except keychain.SecretUnavailable:
+            raise NotConnected(f"{profile['name']}’s {household.SKYWARD_NOT_CONNECTED}") from None
     guard = SkywardGuard(STATE_DIR / f"{name}.json")
     if not guard.allowed():
-        raise Paused("Skyward is paused: the saved password was rejected twice")
+        raise Paused("The saved password was rejected twice. Enter it again in Settings")
     try:
         book = skyward.fetch(json.loads(saved), profile["portalName"])
     except skyward.AuthFailed:
@@ -99,14 +150,20 @@ def read_skyward(student, profile) -> dict:
 
 def run_skyward(store, students, config, now):
     problems = []
+    read_any = False
     for student, profile in students.items():
         if profile["portal"] == "skyward":
             try:
                 pipeline.save_skyward(store, student, read_skyward(student, profile), now)
+                read_any = True
             except Exception as problem:  # the other kids still get their grades
                 problems.append(problem)
     if problems:
-        raise min(problems, key=lambda p: not isinstance(p, (Paused, skyward.AuthFailed)))  # a password problem matters most
+        others = [p for p in problems if not isinstance(p, NotConnected)]
+        if others:
+            raise min(others, key=lambda p: not isinstance(p, (Paused, skyward.AuthFailed)))  # a password problem matters most
+        if not read_any:
+            raise problems[0]
 
 
 def run_canvas(store, students, config, now):
@@ -192,17 +249,31 @@ def run_family(store, students, config, now):
 SOURCES = {"gmail": run_gmail, "skyward": run_skyward, "canvas": run_canvas, "summaries": run_summaries, "calendar": run_calendar, "family": run_family}
 
 
+SLEEP_TEXT = "The computer went to sleep during the update"
+
+
 def sync(store, names, students, config, now, state=None) -> dict:
-    results, finals = {}, set()
+    results, finals, slept, not_connected = {}, set(), set(), set()
     for name in names:
         results[name] = None
+        before = time_asleep()
         try:
             SOURCES[name](store, students, config, now)
         except Exception as problem:
-            results[name] = describe(problem)
-            if isinstance(problem, (Paused, skyward.AuthFailed)):
-                finals.add(name)  # never retry a rejected password the same day
-            log.error("%s failed: %s", name, results[name])
+            after = time_asleep()
+            real = describe(problem)
+            is_final = isinstance(problem, (Paused, skyward.AuthFailed))
+            if isinstance(problem, NotConnected):
+                not_connected.add(name)
+            if after - before > NAP and not is_final:
+                results[name] = SLEEP_TEXT
+                slept.add(name)
+            else:
+                results[name] = real
+            if is_final:
+                finals.add(name)
+            log.error("%s failed: %s", name, real)
+    save_before = time_asleep()
     saved = False
     try:
         pipeline.save_status(store, results, now, students)
@@ -210,9 +281,15 @@ def sync(store, names, students, config, now, state=None) -> dict:
         for student, profile in students.items():
             pipeline.derive(store, student, profile, now)
         saved = True
-    finally:  # the day only counts as done once everything is saved
+    finally:
+        save_after = time_asleep()
+        save_slept = save_after - save_before > NAP
         for name, error in results.items() if state else ():
-            state.record(name, now, ok=saved and error is None, final=name in finals)
+            ok = saved and error is None
+            state.record(name, now, ok=ok, final=name in finals, **({"slept": True} if name in slept or (save_slept and error is None) else {}))
+            # Say so once it won't be tried again until the next scheduled time. With no schedule, the family is looking at the page.
+            if not ok and state.run_at and name not in not_connected and not state.due(name, now):
+                notify(explain(name, error or "It could not be saved on this computer"))
     return results
 
 
@@ -230,13 +307,22 @@ def lock_file(handle) -> bool:
         return False
 
 
-def give_up(state, names, now) -> None:
-    """A hung update counts as a try, so it can't repeat forever."""
-    for name in names:
-        if state.due(name, now):
-            state.record(name, now, ok=False)
-    log.error("sync stopped: took too long")
-    os._exit(1)
+def give_up(state, names, now, students, store, asleep) -> None:
+    """A stuck update counts as a try, so it can't repeat forever, unless sleep is what stopped it. The page says so."""
+    try:
+        slept = time_asleep() - asleep > NAP
+        error = SLEEP_TEXT if slept else "It took too long and was stopped"
+        log.error("sync stopped: %s", error)
+        for name in names:
+            if state.due(name, now):
+                state.record(name, now, ok=False, slept=slept)
+                if not state.due(name, now):
+                    notify(explain(name, error))
+        pipeline.save_status(store, dict.fromkeys(names, error), now, students)
+    except Exception as problem:
+        log.error("sync stopped, and that could not be saved: %s", describe(problem))
+    finally:
+        os._exit(1)
 
 
 def rounds(names, config) -> list:
@@ -275,7 +361,7 @@ def main() -> int:
             Local().write("parents", "meta", {"summary_progress": None})  # a cut-off update must not leave progress behind
         results = {}
         for part, limit in rounds(names, config):
-            watchdog = threading.Timer(limit, give_up, (state, part, now))
+            watchdog = threading.Timer(limit, give_up, (state, part, now, students, Local(), time_asleep()))
             watchdog.daemon = True
             watchdog.start()
             try:

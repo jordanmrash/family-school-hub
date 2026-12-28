@@ -37,7 +37,14 @@ export function Setup({ state, done }: { state: SetupState; done: () => void }) 
         {step === "sites" && <>
           {guide ? <Sites guide={guide} settings={settings} editKid={editKid} saved={saved} keep={keep} /> : !family.problem && <p role="status" className="secondary text-sm">One moment…</p>}
           <Problem>{family.problem}</Problem>
-          <div className="flex gap-3 pt-2">{back}<button type="button" className={primary} disabled={!guide || missing(settings, guide, saved).length > 0} onClick={() => go(1)}>Continue</button></div></>}
+          <div className="flex gap-3 pt-2">{back}<button type="button" className={primary} disabled={!guide || missing(settings, guide, saved).length > 0} onClick={() => go(1)}>Continue</button></div>
+          {guide && missing(settings, guide, saved).length > 0 && missing(settings, { ...guide, skyward: [] }, saved).length === 0 && (
+            <div className="space-y-2">
+              <button type="button" className={plain} onClick={() => go(1)}>Skip for now</button>
+              <p className="text-sm secondary">You can add it later in Settings. Until then, grades from Skyward won’t show.</p>
+            </div>
+          )}
+        </>}
 
         {step === "calendar" && <>
           <p className="secondary text-sm">School calendars are included automatically. You can also show your own Google Calendar next to them, or skip this and add it later in Settings.</p>

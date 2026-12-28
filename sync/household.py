@@ -10,6 +10,7 @@ from pathlib import Path
 from runstate import STATE_DIR
 from schools import SCHOOLS, SYSTEMS
 
+SKYWARD_NOT_CONNECTED = "Skyward isn’t connected yet. Add it in Settings."
 PATH = STATE_DIR / "family.json"
 RESERVED = {"parents", "internal", "both", "shared", "new"}
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")

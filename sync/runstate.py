@@ -54,6 +54,8 @@ def last_target(now: datetime, run_at: list[str]) -> datetime:
 
 class RunState:
     MAX_ATTEMPTS = 3
+    MAX_INTERRUPTED = 8
+    REST = timedelta(minutes=25)
 
     def __init__(self, path: Path = STATE_DIR / "runs.json", run_at: tuple | list = ("08:00", "18:00")):
         self.path, self.run_at = path, run_at
@@ -77,9 +79,18 @@ class RunState:
         entry = self._attempts(source, now)
         return not entry["ok"] and entry["attempts"] < self.MAX_ATTEMPTS
 
-    def record(self, source: str, now: datetime, ok: bool, final: bool = False) -> None:
+    def record(self, source: str, now: datetime, ok: bool, final: bool = False, slept: bool = False) -> None:
         entry = self._attempts(source, now)
         entry["ok"] = ok
-        entry["attempts"] = self.MAX_ATTEMPTS if final else entry["attempts"] + 1
+        entry["tried"] = now.isoformat()
+        if not ok and not final and slept and entry.get("interrupted", 0) < self.MAX_INTERRUPTED:
+            entry["interrupted"] = entry.get("interrupted", 0) + 1
+        else:
+            entry["attempts"] = self.MAX_ATTEMPTS if final else entry["attempts"] + 1
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(self._read() | {source: entry}))
+
+    def rested(self, source: str, now: datetime) -> bool:
+        """Tries are spaced out, however often the computer checks. One in the future was a wrong clock."""
+        tried = self._attempts(source, now).get("tried")
+        return tried is None or not timedelta(0) <= now - datetime.fromisoformat(tried) < self.REST

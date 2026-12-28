@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { chooseUpdates, getHub, getSetup, update, type Hub, type SetupState } from "./data";
 import { UPDATE_CHOICES, updateLabel, type Updates } from "./logic";
+import { Attention } from "./Attention";
 import { Checklist } from "./Checklist";
 import { Setup } from "./Setup";
 import { Settings } from "./Settings";
@@ -51,9 +52,12 @@ export function App() {
         {error ? <><p role="alert" className="secondary">{error}</p><button className={main} onClick={load}>Try again</button></>
           : !hub ? <p role="status" className="secondary">Loading…</p>
           : hub.updating ? <p role="status" className="secondary">Reading your school information for the first time. This can take several minutes. This page updates by itself.</p>
-          : <><p className="secondary">Nothing has been read yet.</p><div className="flex gap-3"><button className={main} onClick={() => update().then(load, e => setError(e.message))}>Refresh</button>
+          : <><p className="secondary">Nothing has been read yet.</p>
+            {hub.waiting.length > 0 && <div className="space-y-1">{hub.waiting.map(w => <p key={w.id} className="text-sm muted">{w.text}</p>)}</div>}
+            <div className="flex gap-3"><button className={main} onClick={() => update().then(load, e => setError(e.message))}>Refresh</button>
             <button className="min-h-11 px-4 rounded-xl font-semibold text-sm subtle" onClick={() => setShowSettings(true)}>Settings</button></div></>}
       </div>
+      {hub && <Attention className="w-full max-w-2xl" hub={hub} openSettings={() => setShowSettings(true)} />}
       {hub && <div className="w-full max-w-2xl"><Checklist list={hub.checklist} changed={load} /></div>}
     </main>
   );
@@ -84,7 +88,13 @@ export function App() {
         </div>
       </div>
       {error && <p role="alert" className="warning p-3 text-sm text-center">{error}</p>}
+      <Attention className="max-w-7xl mx-auto px-4 sm:px-6 py-4" hub={hub} openSettings={() => setShowSettings(true)} />
       {!hub.checklist.hidden && <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4"><Checklist list={hub.checklist} changed={load} /></div>}
+      {hub.waiting.length > 0 && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
+          {hub.waiting.map(w => <p key={w.id} className="text-sm muted">{w.text}</p>)}
+        </div>
+      )}
       <StudentPage key={id} id={id} data={hub.students[id]} mail={hub.mail} updates={hub.updates} />
     </>
   );
