@@ -186,26 +186,19 @@ def test_real_engine_starts_and_responds():
             assert r.status == 200
 
 
-def test_key_is_not_in_command_line(monkeypatch, fake_engine, fake_vendor):
+def test_key_is_not_in_command_line(monkeypatch, fake_vendor):
     """The API key is passed through the environment, not the command line."""
-    port, proc = fake_engine
+    real, seen = subprocess.Popen, []
 
-    original_popen = subprocess.Popen
-    seen_args = []
+    def popen(args, **kwargs):
+        seen.append((args, kwargs["env"]))
+        return real([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)  # the pretend engine file can't run
 
-    def mock_popen(args, **kwargs):
-        seen_args.append(args)
-        return original_popen(args, **kwargs)
-
-    monkeypatch.setattr(subprocess, "Popen", mock_popen)
+    monkeypatch.setattr(subprocess, "Popen", popen)
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
-
     with builtin.Engine() as engine:
-        pass
-
-    # The key should not appear in any of the args
-    for args in seen_args:
-        assert engine.key not in str(args)
+        key = engine.key
+    assert len(seen) == 1 and key not in str(seen[0][0]) and seen[0][1]["LLAMA_API_KEY"] == key
 
 
 def test_engine_listens_only_on_127_0_0_1(monkeypatch, fake_engine, fake_vendor):
@@ -237,18 +230,20 @@ def test_parent_killed_with_sigkill_takes_engine_with_it(tmp_path):
     import signal
 
     # A parent script that starts a long-running fake engine via the same TIE pattern, then sleeps
-    parent_script = f'''
+    parent_script = '''
 import subprocess, sys, time
-TIE = 'exec 3<&0; (cat <&3 >/dev/null; kill -9 $$) 2>/dev/null & exec "$@" 3<&-'
-# A tiny python "engine" that just sleeps
-engine_code = "import time\\nwhile True: time.sleep(1)"
-proc = subprocess.Popen(
-    ["/bin/sh", "-c", TIE, "sh", sys.executable, "-c", engine_code],
-    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+from llm import builtin
+engine = [sys.executable, "-c", "import time\\nwhile True: time.sleep(1)"]
+if sys.platform == "win32":
+    proc = subprocess.Popen(engine)
+    job = builtin._windows_job(proc)
+else:
+    TIE = 'exec 3<&0; (cat <&3 >/dev/null; kill -9 $$) 2>/dev/null & exec "$@" 3<&-'
+    proc = subprocess.Popen(["/bin/sh", "-c", TIE, "sh", *engine], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 print(proc.pid, flush=True)
 time.sleep(60)
 '''
-    parent = subprocess.Popen([sys.executable, "-c", parent_script],
+    parent = subprocess.Popen([sys.executable, "-c", parent_script], cwd=Path(builtin.__file__).parents[1],
                               stdout=subprocess.PIPE, text=True)
     engine_pid = int(parent.stdout.readline().strip())
 
@@ -269,7 +264,7 @@ time.sleep(60)
         # Cleanup and fail
         try:
             import os
-            os.kill(engine_pid, signal.SIGKILL)
+            os.kill(engine_pid, signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL)
         except ProcessLookupError:
             pass
         pytest.fail("engine survived the parent's SIGKILL")
@@ -279,6 +274,17 @@ time.sleep(60)
 
 def _pid_alive(pid: int) -> bool:
     """Check if a process id is alive."""
+    if sys.platform == "win32":  # os.kill(pid, 0) isn't a harmless question there
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype, kernel.WaitForSingleObject.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_uint32]
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            return False
+        running = kernel.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT
+        kernel.CloseHandle(handle)
+        return running
     try:
         os.kill(pid, 0)
         return True
@@ -286,18 +292,17 @@ def _pid_alive(pid: int) -> bool:
         return False
 
 
-def test_stop_closes_stdin_then_waits():
-    """Normal stop: close stdin, then wait for the process."""
-    # Use a simple sleep process with the TIE pattern
-    TIE = 'exec 3<&0; (cat <&3 >/dev/null; kill -9 $$) 2>/dev/null & exec "$@" 3<&-'
-    proc = subprocess.Popen(
-        ["/bin/sh", "-c", TIE, "sh", "sleep", "60"],
-        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    # Normal stop
-    proc.stdin.close()
-    proc.wait(timeout=10)
-    assert proc.poll() is not None, "process should have exited"
+def test_stop_ends_the_engine():
+    """Normal stop: the Mac's engine ends when its input closes, and Windows's is ended directly."""
+    if sys.platform == "win32":
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    else:
+        TIE = 'exec 3<&0; (cat <&3 >/dev/null; kill -9 $$) 2>/dev/null & exec "$@" 3<&-'
+        proc = subprocess.Popen(["/bin/sh", "-c", TIE, "sh", "sleep", "60"], stdin=subprocess.PIPE)
+    engine = builtin.Engine()
+    engine.process = proc
+    engine._stop()
+    assert proc.poll() is not None and engine.process is None
 
 
 def test_processor_fallback_and_remembered(monkeypatch, tmp_path):

@@ -4,6 +4,14 @@ on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  tests:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet uv==0.13.15
+      - run: uv run --directory sync --group desktop python -m pytest -q
   build:
     runs-on: windows-2025
     timeout-minutes: 60
@@ -15,8 +23,6 @@ jobs:
       - name: Get uv
         run: |
           pip install --quiet uv==0.13.15
-      - name: Tests
-        run: uv run --directory sync --group desktop python -m pytest -q
       - name: Build the installer
         run: ./package/build-windows.ps1
       - name: Install it as a family would
@@ -32,16 +38,26 @@ jobs:
           exit $check.ExitCode
       - name: It opens once, keeps running, and can be installed over itself
         run: |
-          Start-Process $env:APP; Start-Sleep 20
-          (Invoke-RestMethod http://127.0.0.1:47800/api/ping).version
+          function Opened {
+            foreach ($i in 1..90) {
+              try { return (Invoke-RestMethod http://127.0.0.1:47800/api/ping -TimeoutSec 2).version } catch { Start-Sleep 2 }
+            }
+            Get-Process | Where-Object Name -match "School|llama|msedge" | Format-Table Name, Id, StartTime | Out-Host
+            Get-ChildItem "$env:LOCALAPPDATA\FamilySchoolHubApp" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Get-Content -Tail 40 | Out-Host
+            throw "it didn't open in 3 minutes"
+          }
+          Start-Process $env:APP; "opened: $(Opened)"; Start-Sleep 10
           $before = @(Get-Process "Family School Hub").Count
-          Start-Process $env:APP; Start-Sleep 5
-          if (@(Get-Process "Family School Hub").Count -ne $before) { throw "a second window opened" }
+          Start-Process $env:APP; Start-Sleep 10
+          $after = @(Get-Process "Family School Hub").Count
+          "programs before and after opening it again: $before, $after"
+          if ($after -ne $before) { throw "a second window opened" }
           $entry = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Family School Hub.vbs"
           if (-not (Test-Path $entry)) { throw "it won't start at sign-in" }
-          Start-Process "release\Family School Hub Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
-          Start-Process $env:APP; Start-Sleep 20
-          (Invoke-RestMethod http://127.0.0.1:47800/api/ping).version
+          $setup = Start-Process "release\Family School Hub Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=again.log" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { Get-Content again.log -Tail 40; exit 1 }
+          if (Get-Process "Family School Hub" -ErrorAction SilentlyContinue) { throw "the old copy was still running after installing over it" }
+          Start-Process $env:APP; "opened after installing again: $(Opened)"
       - name: Removing it leaves nothing running
         run: |
           Start-Process "$env:LOCALAPPDATA\Programs\Family School Hub\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait; Start-Sleep 5

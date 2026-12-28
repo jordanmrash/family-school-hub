@@ -72,10 +72,10 @@ def test_mac_sign_in_entry_from_source():
 def test_windows_sign_in_entry(monkeypatch):
     monkeypatch.setattr(autostart, "WINDOWS", True)
     monkeypatch.setattr(autostart, "program", lambda option: ["C/py/python.exe", "C/a b/app.py", option])
-    assert autostart.contents().decode("utf-16") == 'CreateObject("WScript.Shell").Run """C/py/pythonw.exe"" ""C/a b/app.py"" ""--serve""", 0, False\r\n'
+    assert autostart.contents().decode("utf-16").replace("\\", "/") == 'CreateObject("WScript.Shell").Run """C/py/pythonw.exe"" ""C/a b/app.py"" ""--serve""", 0, False\r\n'
     monkeypatch.setattr(autostart, "PACKAGED", True)
     monkeypatch.setattr(autostart, "program", lambda option: ["C/a b/Hub.exe", option])
-    assert autostart.contents().decode("utf-16") == 'CreateObject("WScript.Shell").Run """C/a b/Hub.exe"" ""--serve""", 0, False\r\n'
+    assert autostart.contents().decode("utf-16").replace("\\", "/") == 'CreateObject("WScript.Shell").Run """C/a b/Hub.exe"" ""--serve""", 0, False\r\n'
 
 
 def test_a_try_out_copy_never_touches_sign_in(monkeypatch, real, tmp_path):
