@@ -24,8 +24,8 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(household.load, "__defaults__", (tmp_path / "family.json",))
     monkeypatch.setattr(household.save, "__defaults__", (tmp_path / "family.json",))
     monkeypatch.setattr(Local.__init__, "__defaults__", (tmp_path / "data",))
-    for name, fake in (("store", secrets.__setitem__), ("load", secrets.__getitem__), ("has", secrets.__contains__), ("delete", lambda n: secrets.pop(n, None))):
-        monkeypatch.setattr(server.keychain, name, fake)
+    for name, fake in (("store", secrets.__setitem__), ("load", secrets.__getitem__), ("has", secrets.__contains__), ("delete", lambda n: secrets.pop(n, None)), ("delete_all", secrets.clear)):
+        monkeypatch.setattr(server.keychain, name, fake, raising=False)
     monkeypatch.setattr(server.updater, "start", lambda *a: site.updates.append(a))
     monkeypatch.setattr(server.autostart, "forget", lambda: None)
     monkeypatch.setattr(server.autostart, "stop", lambda: None)

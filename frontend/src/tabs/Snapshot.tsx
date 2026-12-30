@@ -1,7 +1,7 @@
 import { Award, CircleAlert, Clock, UserCheck, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { AverageTrend } from "../charts";
-import { average, comingUp, courseName, day, personName, periods, sortMail, sortMissing, todayIso, upcomingFrom, weekChange } from "../logic";
+import { average, comingUp, courseName, day, personName, periods, sortMail, sortMissing, todayIso, upcomingFrom, weekChange, workKey } from "../logic";
 import type { Go } from "../StudentPage";
 import type { Mail, StudentData, StudentId } from "../types";
 import { Card, CardButton, color, Empty, IconBox, Pill, Source, type Tone } from "../ui";
@@ -80,7 +80,7 @@ export function Snapshot({ id, data, mail, go }: { id: StudentId; data: StudentD
             </> : <Empty>Nothing is marked missing this term.</Empty>}
             <h3 className="label muted mt-5 mb-2">Coming up</h3>
             {next.due.length > 0 ? <ul className="space-y-2">{next.due.slice(0, 3).map(i => (
-              <li key={i.course + i.title} className="subtle p-3"><div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold leading-snug min-w-0 break-words">{i.title}</p><Source name={from.short} /></div>
+              <li key={workKey(i)} className="subtle p-3"><div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold leading-snug min-w-0 break-words">{i.title}</p><Source name={from.short} /></div>
                 <p className="text-xs muted mt-1">{i.course} • Due {day(i.due!, "long")}</p></li>))}</ul>
               : <p className="text-xs secondary">{next.late ? `${from.waiting}.` : "Nothing due is listed."}</p>}
           </Card>

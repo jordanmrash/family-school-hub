@@ -343,3 +343,19 @@ def test_nothing_runs_off_the_page(settled, width):
     press(page, "Close")
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()
     assert page.evaluate(fits)
+
+
+def test_a_tick_that_could_not_be_saved_is_taken_back(settled):
+    page = settled.page
+    press(page, "Close")
+    box = section(page, "School emails").get_by_role("checkbox", checked=False).first
+    label = box.get_attribute("aria-label")
+    page.route("**/api/checklist", lambda route: route.fulfill(status=400, json={"error": "It could not be saved"}))
+    box.click()
+    expect(page.get_by_text("It could not be saved")).to_be_visible()
+    expect(page.get_by_label(label, exact=True)).not_to_be_checked()
+    page.unroute("**/api/checklist")
+    page.get_by_label(label, exact=True).click()
+    expect(page.get_by_text("It could not be saved")).not_to_be_visible()
+    expect(page.get_by_label(label, exact=True)).to_be_checked()
+    assert len(settled.settings()["checklist"]["done"]) == 2

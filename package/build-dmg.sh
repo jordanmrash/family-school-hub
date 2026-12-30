@@ -13,7 +13,9 @@ for needed in Qwen3.5-4B-Q4_K_M.gguf Qwen3.5-4B-LICENSE.txt llama-b13741/LICENSE
   [ -s "$APP/Contents/Resources/vendor/$needed" ] || { echo "missing: $needed" >&2; exit 1; }
 done
 rm -f "$DMG"
-uv run --quiet --directory sync --group desktop dmgbuild -s ../package/dmg.py -D here="$PWD" "Family School Hub" "../$DMG" >/dev/null
+# The version is in the window's name: with an older image still open, Finder would show that one's picture.
+VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' sync/appdir.py)
+uv run --quiet --directory sync --group desktop dmgbuild -s ../package/dmg.py -D here="$PWD" "Family School Hub $VERSION" "../$DMG" >/dev/null
 # SIGNING: with a Developer ID, sign the image here, send it to notarytool and staple the ticket.
 hdiutil verify -quiet "$DMG"
 shasum -a 256 "$DMG"

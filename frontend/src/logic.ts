@@ -1,4 +1,4 @@
-import type { Assignment, AttendanceDay, CalEvent, Classroom, Course, FamilyEvent, Message, Snapshot, State, Status, StudentId } from "./types";
+import type { Assignment, AttendanceDay, CalEvent, ClassItem, Classroom, Course, FamilyEvent, Message, Snapshot, State, Status, StudentId } from "./types";
 
 const ZONE = "America/Chicago";
 const SOURCE_NAMES: Record<string, string> = { skyward: "Skyward", canvas: "Canvas", gmail: "School email", summaries: "Teacher email", calendar: "School calendar", family: "Family calendar" };
@@ -39,6 +39,9 @@ export function periods(courses: Course[]) {
 
 export const todayIso = (now: Date) => now.toLocaleDateString("en-CA", { timeZone: ZONE });
 
+/** One upcoming assignment. A teacher can use the same title twice, so the due date is part of it. */
+export const workKey = (i: Pick<ClassItem, "course" | "title" | "due">) => `c:${i.course}:${i.title}:${i.due ?? ""}`;
+
 export type Updates = "manual" | "daily" | "twice" | "often";
 export type SetupStep = "kids" | "gmail" | "sites" | "calendar";
 /** The label for each choice, in the order they're shown. */
@@ -77,7 +80,7 @@ export function upcomingFrom(kind: "classroom" | "canvas" | undefined, doc: Clas
 
 /** "FRESHMAN HEALTH" → "Freshman Health", keeping Roman numerals and section letters. */
 export const courseName = (name: string) =>
-  name !== name.toUpperCase() ? name : name.toLowerCase().replace(/[a-z]+/g, w => /^(i|ii|iii|iv|a|b|pe|win)$/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1));
+  name !== name.toUpperCase() ? name : name.toLowerCase().replace(/[a-z]+/g, w => /^(i|ii|iii|iv|v|vi|ab|bc|ap|us|esl|ell|stem|a|b|pe|win)$/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1));
 
 /** "Doe, Jane" or "JANE DOE" → "Jane Doe" */
 export const personName = (name: string) => {
@@ -172,7 +175,8 @@ export function googleLink(item: Pick<CalItem, "title" | "time" | "end">, date: 
   const compact = (iso: string) => iso.replaceAll("-", ""), start = minutes(item.time);
   const clock = (m: number) => `T${String(Math.floor(m / 60)).padStart(2, "0")}${String(m % 60).padStart(2, "0")}00`;
   const end = start >= 23 * 60 ? 23 * 60 + 59 : start + 60;
-  const dates = start < 0 ? `${compact(date)}/${compact(plusDays(item.end ?? date, 1))}` : `${compact(date)}${clock(start)}/${compact(date)}${clock(end)}`;
+  const endDate = start < 0 ? plusDays(item.end ?? date, 1) : item.end ?? date;
+  const dates = start < 0 ? `${compact(date)}/${compact(endDate)}` : `${compact(date)}${clock(start)}/${compact(endDate)}${clock(end)}`;
   return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: item.title, dates, ctz: "America/Chicago" })}`;
 }
 
@@ -203,4 +207,14 @@ export function missing(settings: { gmail: string; familyCalendar: boolean; summ
     ...guide.canvas.filter(k => settings.students[k.index]?.canvas && !saved.has(`canvas-${k.id}`)).map(k => `${k.name}’s Canvas`),
     ...(settings.familyCalendar && !saved.has("calendar") ? ["Google Calendar"] : []),
     ...(ai === "gemini" && !saved.has("gemini") ? ["Gemini"] : ai === "own" && !saved.has("own-ai") ? ["Your own AI"] : [])];
+}
+
+/** Sends changes one at a time, in order. If the last one fails, shows what was really saved. */
+export function saver<T>(saved: T, send: (now: T) => Promise<unknown>, show: (saved: T) => void) {
+  let last = 0, line: Promise<unknown> = Promise.resolve();
+  return (now: T) => {
+    const mine = ++last, sent = line.then(() => send(now));
+    line = sent.then(() => { saved = now; }, () => { if (mine === last) show(saved); });
+    return sent;
+  };
 }

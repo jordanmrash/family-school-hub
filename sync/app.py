@@ -16,6 +16,8 @@ import appdir
 import autostart
 import server
 
+log = logging.getLogger("sync")
+
 ADDRESS = f"http://localhost:{server.PORT}"
 CHECK_EVERY = 10 * 60
 
@@ -44,8 +46,11 @@ def stop_old() -> None:
 def keep_updated() -> None:
     """main.py decides what is due, so a computer that was asleep or offline simply catches up."""
     while True:
-        if server.settings():
-            server.updater.start("--if-stale")
+        try:
+            if server.settings():
+                server.updater.start("--if-stale")
+        except Exception as error:  # a failed start must not end automatic updates
+            log.error("Automatic update check failed: %s", type(error).__name__)
         time.sleep(CHECK_EVERY)
 
 

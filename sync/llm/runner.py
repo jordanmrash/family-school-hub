@@ -82,7 +82,7 @@ class Ai:
     own: bool = False
     stop: float | None = None  # when to leave the rest for later
     schools: dict = field(default_factory=dict)  # child id to that school: {"name": str, "domain": str}; empty unless the family uses the own AI
-    timeout: int = 180  # seconds to wait for a response; builtin gets 600 for slow processors
+    timeout: int = OWN_TIMEOUT  # seconds to wait for a response; builtin gets 600 for slow processors
 
 
 def ai(config: dict, students: dict, engine=None) -> Ai:
@@ -231,7 +231,7 @@ _home = urllib.request.build_opener(urllib.request.ProxyHandler({}), _Stay)  # a
 def _ask_own(ai: Ai, path: str, body: dict | None = None) -> dict:
     headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {ai.key}"} if ai.key else {})
     request = urllib.request.Request(f"{ai.url}/{path}", None if body is None else json.dumps(body).encode(), headers)
-    with _home.open(request, timeout=OWN_TIMEOUT if body else 10) as response:
+    with _home.open(request, timeout=ai.timeout if body else 10) as response:
         return json.load(response)
 
 

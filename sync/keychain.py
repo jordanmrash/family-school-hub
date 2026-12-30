@@ -12,6 +12,7 @@ from appdir import SECRETS as SERVICE
 
 SECURITY = "/usr/bin/security"
 TIMEOUT = 10
+NO_SUCH_ITEM = 44  # security's exit code when there is no item left to delete
 FOLDER = HOME / "secrets"
 
 
@@ -86,3 +87,23 @@ def delete(name: str) -> None:
         path.unlink(missing_ok=True)
     else:
         subprocess.run([SECURITY, "delete-generic-password", "-s", SERVICE, "-a", name], capture_output=True, timeout=TIMEOUT)
+
+
+def delete_all() -> None:
+    """Delete every secret of this app, whatever its name."""
+    if WINDOWS:
+        if FOLDER.exists():
+            for path in FOLDER.glob("*.bin"):
+                path.unlink(missing_ok=True)
+        return
+    # Mac: run security delete-generic-password repeatedly until exit code 44 (no such item)
+    for _ in range(1001):  # one extra call to see if we got them all
+        try:
+            result = subprocess.run([SECURITY, "delete-generic-password", "-s", SERVICE], capture_output=True, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise SecretUnavailable("Keychain did not answer") from None
+        if result.returncode == NO_SUCH_ITEM:
+            return  # all done
+        if result.returncode != 0:
+            raise SecretUnavailable(f"Keychain could not delete a secret (exit {result.returncode})")
+    raise SecretUnavailable("Too many secrets to delete")

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attendanceDays, average, calendar, comingUp, courseName, freshness, googleLink, periods, personName, setupSteps, sortMail, sortMissing, termColumns, termName, trend, updatesText, upcomingFrom, updateLabel, weekChange, kidsReady, missing } from "./logic";
+import { attendanceDays, average, calendar, comingUp, courseName, freshness, googleLink, periods, personName, setupSteps, sortMail, sortMissing, termColumns, termName, trend, updatesText, upcomingFrom, updateLabel, weekChange, kidsReady, missing, saver, workKey } from "./logic";
 import type { Assignment, CalEvent, ClassItem, Classroom, Course, Message, Snapshot, State, Status } from "./types";
 
 const course = (o: Partial<Course>): Course => ({ courseId: "c", name: "Art", teacher: "", period: "1", term: "Q2", grade: "B", percent: 80,
@@ -54,6 +54,9 @@ describe("names", () => {
   it("softens all-caps course names but keeps numerals and WIN", () =>
     expect(["FRESHMAN HEALTH", "MATH II A", "WIN 6", "Math 6", "PHYSICS-CHEMISTRY A"].map(courseName))
       .toEqual(["Freshman Health", "Math II A", "WIN 6", "Math 6", "Physics-Chemistry A"]));
+  it("keeps well-known short forms in capitals", () =>
+    expect(["AP BIOLOGY", "AP US HISTORY", "AP CALCULUS BC", "ESL SUPPORT", "STEM LAB", "LATIN V", "ART AND DESIGN", "MAP SKILLS"].map(courseName))
+      .toEqual(["AP Biology", "AP US History", "AP Calculus BC", "ESL Support", "STEM Lab", "Latin V", "Art And Design", "Map Skills"]));
   it("puts first names first", () => expect(["DOE-ROE, PAT", "Doe, Jane W", "JANE DOE"].map(personName)).toEqual(["Pat Doe-Roe", "Jane W Doe", "Jane Doe"]));
 });
 
@@ -166,6 +169,10 @@ describe("googleLink", () => {
     expect(dates({ title: "Concert", time: "7:30 PM", end: null })).toBe("20261231T193000/20261231T203000");
     expect(dates({ title: "Late", time: "11:30 PM", end: null })).toBe("20261231T233000/20261231T235900");
   });
+  it("runs to the last day when an event with a time lasts several days", () => {
+    expect(dates({ title: "Camp", time: "8:00 AM", end: "2027-01-02" })).toBe("20261231T080000/20270102T090000");
+    expect(dates({ title: "Concert", time: "7:30 PM", end: "2026-12-31" })).toBe("20261231T193000/20261231T203000");
+  });
   it("keeps odd titles inside the title", () => expect(new URL(googleLink({ title: "A&dates=1 #x", time: null, end: null }, "2026-12-31")).searchParams.get("text")).toBe("A&dates=1 #x"));
 });
 
@@ -256,5 +263,45 @@ describe("kidsReady", () => {
     expect(kidsReady({ parents: ["Pat"], students: [kid] })).toBe(true);
     expect(kidsReady({ parents: [], students: [kid] })).toBe(false);
     for (const gap of [{ firstName: "" }, { lastName: "" }, { school: "" }, { grade: "" as const }]) expect(kidsReady({ parents: ["Pat"], students: [kid, { ...kid, ...gap }] })).toBe(false);
+  });
+});
+
+describe("workKey", () => {
+  const item = (o: Partial<ClassItem>): ClassItem => ({ course: "Art", title: "Quiz", due: "2026-12-15", firstSeen: "2026-12-10", missing: false, ...o });
+  it("tells apart work with the same class and title", () => {
+    expect(workKey(item({}))).not.toBe(workKey(item({ due: "2026-12-18" })));
+    expect(workKey(item({}))).not.toBe(workKey(item({ due: null })));
+    expect(workKey(item({}))).toBe(workKey(item({ firstSeen: "2026-12-12" })));
+  });
+});
+
+describe("saver", () => {
+  const after = () => new Promise(r => setTimeout(r, 0));
+  const setup = () => {
+    const shown: string[] = [], calls: { now: string; ok: () => void; fail: () => void }[] = [];
+    const save = saver<string>("start", (now: string) => new Promise<void>((ok, no) => calls.push({ now, ok, fail: () => no(new Error("no")) })), back => shown.push(back));
+    return { shown, calls, save };
+  };
+  it("sends one change at a time, in order", async () => {
+    const { calls, save, shown } = setup();
+    void save("a"); void save("ab"); await after();
+    expect(calls.map(c => c.now)).toEqual(["a"]);
+    calls[0].ok(); await after();
+    expect(calls.map(c => c.now)).toEqual(["a", "ab"]);
+    calls[1].ok(); await after();
+    expect(shown).toEqual([]);
+  });
+  it("goes back to what was really saved when the last change fails", async () => {
+    const { calls, save, shown } = setup();
+    save("a").catch(() => {}); const last = save("ab"); last.catch(() => {}); await after();
+    calls[0].ok(); await after(); calls[1].fail(); await after();
+    expect(shown).toEqual(["a"]);
+    await expect(last).rejects.toThrow("no");
+  });
+  it("ignores an earlier failure when a later change is saved", async () => {
+    const { calls, save, shown } = setup();
+    save("a").catch(() => {}); void save("ab"); await after();
+    calls[0].fail(); await after(); calls[1].ok(); await after();
+    expect(shown).toEqual([]);
   });
 });

@@ -116,7 +116,14 @@ def run_gmail(store, students, config, now):
         found = pipeline.read_mail([box.get(i) for i in box.search(gmail.query(days, gmail.report_senders(students)))], students)
         pipeline.save_mail(store, found, now)
         forwarders = config["classroom_forwarders"]
-        digests = pipeline.read_classroom([box.get(i) for i in box.search(gmail.classroom_search(config["first_run_days"], forwarders))], students, forwarders)
+        # Use first_run_days if any kid with upcoming=classroom has no saved classroom meta yet
+        classroom_days = config["first_run_days"]
+        for student, profile in students.items():
+            if profile.get("upcoming") == "classroom" and not store.get(student, "meta", "classroom"):
+                break
+        else:
+            classroom_days = days
+        digests = pipeline.read_classroom([box.get(i) for i in box.search(gmail.classroom_search(classroom_days, forwarders))], students, forwarders)
     finally:
         box.close()
     pipeline.save_classroom(store, digests, now)
@@ -236,10 +243,16 @@ def patient(config, students, engine):
 
 
 def run_calendar(store, students, config, now):
+    problems = []
     for student, profile in students.items():
         if profile.get("calendars"):
-            events = calendars.read(profile["calendars"], now.date())
-            store.write(student, "meta", {"calendar": {"asOf": now.isoformat(), "events": events}})
+            try:
+                events = calendars.read(profile["calendars"], now.date())
+                store.write(student, "meta", {"calendar": {"asOf": now.isoformat(), "events": events}})
+            except Exception as problem:  # the other kids still get their calendars
+                problems.append(problem)
+    if problems:
+        raise problems[0]
 
 
 def run_family(store, students, config, now):

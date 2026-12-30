@@ -1,7 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="640" height="420">
-  <rect width="640" height="420" fill="#eef2ff"/>
-  <text x="320" y="62" text-anchor="middle" font-family="-apple-system,Helvetica" font-size="24" font-weight="700" fill="#1e1b4b">Drag the app into Applications</text>
-  <text x="320" y="90" text-anchor="middle" font-family="-apple-system,Helvetica" font-size="14" fill="#475569">Then open it from there. The first time can take a minute or two.</text>
-  <path d="M268 205 H360 M340 185 L362 205 L340 225" fill="none" stroke="#6366f1" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="320" y="394" text-anchor="middle" font-family="-apple-system,Helvetica" font-size="13" fill="#475569">Mac says it can’t check the app? Open “If it won’t open”.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 600" width="680" height="600" font-family="-apple-system,Helvetica">
+  <rect width="680" height="600" fill="#eef2ff"/>
+  <text x="340" y="46" text-anchor="middle" font-size="24" font-weight="700" fill="#1e1b4b">Three steps to install</text>
+  <g fill="#6366f1"><circle cx="52" cy="85" r="14"/><circle cx="52" cy="294" r="14"/><circle cx="52" cy="350" r="14"/></g>
+  <g fill="#ffffff" font-size="15" font-weight="700" text-anchor="middle"><text x="52" y="90.500">1</text><text x="52" y="299.500">2</text><text x="52" y="355.500">3</text></g>
+  <g font-size="16" font-weight="600" fill="#1e1b4b"><text x="78" y="91">Drag the app into Applications.</text><text x="78" y="300">Open it from Applications. Your Mac says it wasn’t opened. Choose Done.</text><text x="78" y="356">Open System Settings, then Privacy &amp; Security. Scroll down to Security</text><text x="78" y="378">and choose Open Anyway. Once per version.</text></g>
+  <text x="78" y="320" font-size="14" fill="#475569">Don’t choose Move to Trash.</text>
+  <path d="M294 172 H386 M366 152 L388 172 L366 192" fill="none" stroke="#6366f1" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="38" y="412" width="604" height="160" rx="16" fill="#ffffff" stroke="#c7d2fe"/>
+  <text x="250" y="480" font-size="17" font-weight="700" fill="#1e1b4b">Stuck? Open READ ME FIRST.</text>
+  <text x="250" y="504" font-size="14" fill="#475569">It has every step in more detail.</text>
 </svg>

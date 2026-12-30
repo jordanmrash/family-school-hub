@@ -79,8 +79,8 @@ def test_dashboard_with_and_without_a_running_update(monkeypatch, tmp_path):
     monkeypatch.setattr(server.household.load, "__defaults__", (tmp_path / "family.json",))
     monkeypatch.setattr(server.Local.__init__, "__defaults__", (tmp_path / "data",))
     secrets = {}
-    for name, fake in (("store", secrets.__setitem__), ("load", secrets.__getitem__), ("has", secrets.__contains__), ("delete", lambda n: secrets.pop(n, None))):
-        monkeypatch.setattr(server.keychain, name, fake)
+    for name, fake in (("store", secrets.__setitem__), ("load", secrets.__getitem__), ("has", secrets.__contains__), ("delete", lambda n: secrets.pop(n, None)), ("delete_all", secrets.clear)):
+        monkeypatch.setattr(server.keychain, name, fake, raising=False)
 
     # Write a family with builtin summarizer
     family = FAMILY | {"summarizer": "builtin", "students": FAMILY["students"][:1]}

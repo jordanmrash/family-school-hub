@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 import { useState } from "react";
-import { comingUp, courseName, day, upcomingFrom } from "../logic";
+import { comingUp, courseName, day, upcomingFrom, workKey } from "../logic";
 import type { Assignment, StudentData, StudentId } from "../types";
 import { Card, Empty, Pill, Source, type Tone } from "../ui";
 
@@ -20,7 +20,7 @@ export function Assignments({ id, data: { state, assignments, classroom }, filte
   };
   const { status, course } = filter, used = new Set(assignments.map(a => a.courseId)), next = comingUp(classroom, new Date()), from = upcomingFrom(state.profile.upcoming, classroom);
   const rows = [
-    ...(course ? [] : [...next.due, ...next.undated]).map(i => ({ key: `c:${i.course}:${i.title}`, title: i.title, course: i.course, detail: "", date: i.due ? `Due ${day(i.due, "long")}` : "No due date",
+    ...(course ? [] : [...next.due, ...next.undated]).map(i => ({ key: workKey(i), title: i.title, course: i.course, detail: "", date: i.due ? `Due ${day(i.due, "long")}` : "No due date",
       sort: i.due ?? "9999", status: "upcoming", badge: "Upcoming", tone: "warning" as Tone, source: from.short })),
     ...assignments.filter(a => !course || a.courseId === course).sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title)).map(a => ({
       key: a.id, title: a.title, course: courseName(a.course), detail: [a.category, a.counts || a.status === "exempt" ? "" : "doesn’t count toward grade"].filter(Boolean).join(", "), date: day(a.date), sort: a.date,

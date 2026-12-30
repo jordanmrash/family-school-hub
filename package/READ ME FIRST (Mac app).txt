@@ -1,9 +1,6 @@
-IF FAMILY SCHOOL HUB WON'T OPEN
+FAMILY SCHOOL HUB: HOW TO INSTALL AND OPEN
 
-This app isn't registered with Apple yet, so your Mac stops it the first time.
-You only need to do this once.
-
-1. Drag Family School Hub into Applications, if you haven't yet.
+1. Drag Family School Hub into Applications.
 2. Open it from Applications. Your Mac says it wasn't opened. Choose Done.
    Don't choose Move to Trash.
 3. Open System Settings, then Privacy & Security.
@@ -11,8 +8,15 @@ You only need to do this once.
    choose Open Anyway.
 5. Choose Open Anyway again, and enter your Mac password if it asks.
 
+You need to do this once for each version. Your Mac stops the app because it
+isn't registered with Apple yet.
+
 The first time, nothing may seem to happen for a minute or two while your Mac
-checks the app. After that it opens right away.
+checks the app. After that it opens right away, and shows you what to set up.
+
+Updating from an older copy? Drag the new one into Applications and choose
+Replace, then follow steps 2 to 5 again if your Mac stops it. Your settings
+and sign-ins are kept.
 
 Only do this if you got the app from the person or page you expected.
 

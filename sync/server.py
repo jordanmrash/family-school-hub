@@ -246,8 +246,10 @@ def remove(body: dict) -> dict:
     if body.get("confirm") != "remove":
         raise household.SetupError("Not confirmed")
     updater.stop()  # with the built-in AI it could take hours
-    for name in setup_state()["saved"]:
-        keychain.delete(name)
+    try:
+        keychain.delete_all()
+    except keychain.SecretUnavailable:
+        raise household.SetupError("Some saved passwords could not be deleted, so the rest was left in place. Restart the computer, then try again") from None
     autostart.forget()
     shutil.rmtree(appdir.HOME / "data", ignore_errors=True)
     for pattern in ("*.json", "*.log*", "lock"):
