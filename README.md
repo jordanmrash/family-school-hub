@@ -25,7 +25,7 @@ The app is one download. It includes the page, the AI and everything else, so th
 - About 7 GB of free disk space while installing. The app keeps about 3 GB of it, and you can delete the download afterward
 - A graphics card with 4 GB of its own makes summaries faster, but isn't required
 
-**Download:** coming soon.
+**Download:** get the Mac or Windows version from the [Family School Hub download page](https://huggingface.co/jordo1369/family-school-hub). You don't need an account.
 
 ### Mac
 
