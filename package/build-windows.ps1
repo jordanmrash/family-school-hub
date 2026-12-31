@@ -36,6 +36,8 @@ foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
 }
 Copy-Item package\licenses\* "build\dist\Family School Hub\_internal\vendor"
 
+if (-not (Test-Path "build\dist\Family School Hub\_internal\LICENSE")) { throw "missing: LICENSE" }
+
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw "Install Inno Setup 6.5.2 or newer first" }
 $version = (Select-String -Path sync\appdir.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value

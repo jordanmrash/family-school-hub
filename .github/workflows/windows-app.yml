@@ -30,6 +30,14 @@ jobs:
           $setup = Start-Process "release\Family School Hub Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log" -Wait -PassThru
           if ($setup.ExitCode -ne 0) { Get-Content install.log -Tail 40; exit 1 }
           "APP=$env:LOCALAPPDATA\Programs\Family School Hub\Family School Hub.exe" >> $env:GITHUB_ENV
+      - name: It names its maker and includes the license
+        run: |
+          $entry = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B4B5C-6E0C-4C0B-9C2E-5B1B6A6D7F10}_is1"
+          "$($entry.DisplayName) $($entry.DisplayVersion), publisher: $($entry.Publisher)"
+          if ($entry.Publisher -ne "Jordan Rash") { throw "wrong publisher" }
+          $license = Get-Content "$(Split-Path $env:APP)\_internal\LICENSE"
+          $license[2]
+          if ($license[2] -notmatch "Jordan Rash") { throw "the license doesn't name its maker" }
       - name: The page, the AI and the browser work
         env: { FAMILY_HUB_HOME: "${{ runner.temp }}\\try out" }
         run: |

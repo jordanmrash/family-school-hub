@@ -13,7 +13,7 @@
 AppId={{6E0B4B5C-6E0C-4C0B-9C2E-5B1B6A6D7F10}
 AppName={#App}
 AppVersion={#AppVersion}
-AppPublisher={#App}
+AppPublisher=Jordan Rash
 DefaultDirName={localappdata}\Programs\{#App}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible

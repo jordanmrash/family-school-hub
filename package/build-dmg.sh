@@ -9,6 +9,7 @@ if grep -rlaF -e "$HOME" "$APP" || find "$APP" \( -name handoff -o -name family.
   echo "The files above don't belong in the app." >&2
   exit 1
 fi
+[ -s "$APP/Contents/Resources/LICENSE" ] || { echo "missing: LICENSE" >&2; exit 1; }
 for needed in Qwen3.5-4B-Q4_K_M.gguf Qwen3.5-4B-LICENSE.txt llama-b13741/LICENSE llama-b13741/llama-server; do
   [ -s "$APP/Contents/Resources/vendor/$needed" ] || { echo "missing: $needed" >&2; exit 1; }
 done

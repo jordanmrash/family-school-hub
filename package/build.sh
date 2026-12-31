@@ -9,6 +9,7 @@ rm -rf release; mkdir -p "$OUT/app/sync"
 # Only files Git knows about, so no settings, data or passwords can slip in.
 git ls-files -co --exclude-standard sync | grep -vE '^sync/(tests|scripts)/' | rsync -a --files-from=- ./ "$OUT/app/"
 cp -R web "$OUT/app/web"
+cp LICENSE "$OUT/LICENSE.txt"
 sed "s/@UV@/$UV_VERSION/" "package/Start on Mac.command" > "$OUT/Start on Mac.command"; chmod +x "$OUT/Start on Mac.command"
 sed "s/@UV@/$UV_VERSION/" package/install.ps1 > "$OUT/app/install.ps1"
 perl -pe 's/\r?\n/\r\n/' "package/Start on Windows.bat" > "$OUT/Start on Windows.bat"

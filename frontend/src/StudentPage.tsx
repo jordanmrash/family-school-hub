@@ -50,7 +50,9 @@ export function StudentPage({ id, data, mail, updates = "twice" }: { id: Student
           {tab === "comms" && mail && <Communications mail={mail} id={id} updates={updates} />}
         </div>
       </main>
-      <footer className="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-xs muted">Private family page on this computer • {fresh.ok ? `${fresh.text} • ` : ""}{updatesText(updates)}</footer>
+      <footer className="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-xs muted">Private family page on this computer • {fresh.ok ? `${fresh.text} • ` : ""}{updatesText(updates)}
+        <p className="mt-1">Created by <a href="https://github.com/jordanmrash/family-school-hub" target="_blank" rel="noreferrer" className="underline">Jordan Rash</a></p>
+      </footer>
     </>
   );
 }

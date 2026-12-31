@@ -6,6 +6,8 @@ Schools spread this across PowerSchool, Skyward, Google Classroom, email and sev
 
 It's for parents with kids at **Oak Park and River Forest High School (OPRFHS)** or in **Oak Park District 97**. It's free and needs no typed commands.
 
+Created by [Jordan Rash](https://github.com/jordanmrash).
+
 ![The dashboard for an invented student: overall average, past-due work, upcoming work, and a grade for each class](docs/images/dashboard.jpg)
 
 *Every picture here shows an invented family.*
@@ -221,4 +223,4 @@ The Windows installer is built by `.github/workflows/windows-app.yml` (manual), 
 
 ## License
 
-[MIT](LICENSE)
+Copyright © 2026 Jordan Rash. Shared under the [MIT license](LICENSE): copies have to keep the copyright line.
