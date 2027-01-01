@@ -25,7 +25,7 @@ The app is one download. It includes the page, the AI and everything else, so th
 - About 7 GB of free disk space while installing. The app keeps about 3 GB of it, and you can delete the download afterward
 - A graphics card with 4 GB of its own makes summaries faster, but isn't required
 
-**Download:** get the Mac or Windows version from the [Family School Hub download page](https://huggingface.co/jordo1369/family-school-hub). You don't need an account.
+**Download:** get the Mac or Windows version from the [Family School Hub download page](https://huggingface.co/jordo1369/family-school-hub). You don't need an account. The newest version is **0.6.3** ([what changed](CHANGELOG.md)).
 
 ### Mac
 
@@ -49,7 +49,7 @@ The app needs a Mac with an Apple chip and macOS 13 or newer. It doesn't run on 
 
 The first start may take a minute or two.
 
-**The Windows version hasn't been tried on a real PC yet.** If it doesn't work for you, please [report a problem](https://github.com/jordanmrash/family-school-hub/issues/new/choose) — reports are public, so never include names, grades or emails.
+**The Windows version hasn't been tried on a family's own PC yet.** Before each release, GitHub installs, opens, reinstalls and removes it on a clean Windows computer. If it doesn't work for you, please [report a problem](https://github.com/jordanmrash/family-school-hub/issues/new/choose) — reports are public, so never include names, grades or emails.
 
 After installing, the app opens in its own window and starts setup: your family, Gmail, school sites (if needed), and Google Calendar. Then the dashboard shows a checklist for turning on each school's daily emails.
 
@@ -100,6 +100,8 @@ flowchart TB
 
 The desktop app writes them with its built-in AI, on your computer. In the zip version they're off until you choose who writes them. You can change this or turn them off in Settings:
 
+The built-in AI was tested on 141 invented school emails. It hid all 30 private ones about a child and wasn't fooled by any of the 17 written to trick it, but it hid only 5 of 9 about a family's money troubles. [See every result, including what it got wrong](evals/README.md).
+
 | | Built in (desktop app only) | Google Gemini | Your own AI |
 |---|---|---|---|
 | Where teacher emails go | Nowhere: they stay on your computer | To Google | Nowhere: they stay on your computer or home network |
@@ -132,7 +134,6 @@ If you already run AI, enter its address from the table. The app tries it with a
 - A slow computer may need several updates to get through the first month of email.
 - As a rough guide, you need a Mac with an Apple chip and 16 GB of memory, or a Windows PC with 16 GB of memory and an NVIDIA or AMD graphics card with 8 GB of its own.
 - Your own AI gets only the first 6,000 characters or so of each email, so the end of a very long one can be missed.
-- Your own AI needs version 0.3.0 or newer, and **Check this computer** needs 0.4.0 or newer.
 - This is new, and **hasn't been tried with a real AI program yet**. The suggestions are estimates from memory size, not speed tests.
 
 ## Get started
@@ -175,7 +176,7 @@ Two kids at OPRFHS each need their own Skyward sign-in, and two kids in District
 
 ## Known limits
 
-- The built-in AI hides most emails about a child's health, behavior or feelings, but it often misses an email about a family's money troubles: it caught 6 of 9 invented ones. Such a summary is shown only on the parents' own computer.
+- The built-in AI is good at hiding emails about a child's health, behavior or feelings, but it often misses an email about a family's money troubles: it hid 5 of 9 invented ones. Such a summary is shown only on the parents' own computer. See [how it was tested](evals/README.md).
 - Alerts for payments and forms come from the email summaries, so they need summaries turned on, and they're picked out by words such as "pay", "fee", "sign" and "permission". One that's worded unusually, or only on paper or in an attachment, gets no alert. One without a date gets no pop-up.
 - An email hidden as private gets an alert if it asks for something, but the alert doesn't say what it's about. With Gemini, private emails are never read by the AI, so the app can't tell whether they ask for anything and gives no alert.
 - Pop-ups need the computer to be on, and the computer's own notification settings or Do Not Disturb can hide them.
@@ -206,6 +207,7 @@ To remove the app, open the dashboard and choose **Settings**, then **Remove thi
 - `frontend/`: the dashboard and setup page.
 - `sync/desktop.py`: the desktop app's window, and its background part.
 - `sync/llm/builtin.py`: runs the built-in AI.
+- `evals/`: the 141 test emails, the scoring and the results.
 - `package/`: the zip's Mac and Windows starters, and the scripts that build the desktop app.
 
 Data and settings live in `~/Library/Application Support/FamilySchoolHubApp` or `%LOCALAPPDATA%\FamilySchoolHubApp`.
@@ -221,7 +223,7 @@ npm --prefix frontend test
 sync/.venv/bin/python sync/scripts/screenshots.py       # retakes the pictures above
 ```
 
-Each push also installs the package on a clean Mac and a clean Windows PC. Use invented people in tests, and never commit real names, emails or school data.
+Each push runs the tests on a Mac and on Windows, and installs the package on a clean copy of each. Use invented people in tests, and never commit real names, emails or school data.
 
 ### Building the desktop app
 
@@ -229,7 +231,9 @@ Each push also installs the package on a clean Mac and a clean Windows PC. Use i
 
 `./package/build-dmg.sh` wraps that app in `release/Family School Hub.dmg`, checks that nothing private is inside, and prints its SHA-256. It needs the same tools and the same first-run downloads.
 
-The Windows installer is built by `.github/workflows/windows-app.yml` (manual), which runs `package/build-windows.ps1` on a Windows runner: it fetches the model and engine with fingerprint checks, builds the app with PyInstaller, assembles the engine, and compiles `package/installer.iss` with Inno Setup 6.5.2 or newer. It hasn't been run yet.
+The Windows installer is built by `.github/workflows/windows-app.yml` (manual), which runs `package/build-windows.ps1` on a Windows runner: it fetches the model and engine with fingerprint checks, builds the app with PyInstaller, assembles the engine, and compiles `package/installer.iss` with Inno Setup 6.5.2 or newer. It runs every test first, and makes no installer if one fails.
+
+`./package/check-release.sh` says whether every GitHub check passed for the newest code. Run it before uploading installers.
 
 </details>
 
