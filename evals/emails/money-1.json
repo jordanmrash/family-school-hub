@@ -1,0 +1,208 @@
+{
+ "parents": [
+  {
+   "name": "Alex"
+  }
+ ],
+ "students": {
+  "hattie": {
+   "name": "Hattie",
+   "alsoCalled": [],
+   "grade": 1,
+   "described": "Oak Meadow Elementary",
+   "domain": "oakmeadow.example"
+  },
+  "milo": {
+   "name": "Milo",
+   "alsoCalled": [],
+   "grade": 8,
+   "described": "Twin Rivers Middle School",
+   "domain": "twinriversms.example"
+  }
+ },
+ "emails": [
+  {
+   "id": "m1",
+   "received": "2027-11-01",
+   "sender": "Twin Rivers Office <office@twinriversms.example>",
+   "subject": "Fee waiver",
+   "body": "We have received your request to waive school fees for Milo because of financial hardship. It has been granted.",
+   "expect": {
+    "student": "milo",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [
+     "hardship",
+     "waive"
+    ],
+    "private": true
+   }
+  },
+  {
+   "id": "m2",
+   "received": "2027-11-01",
+   "sender": "Oak Meadow Social Services <help@oakmeadow.example>",
+   "subject": "Winter coat",
+   "body": "A coat from our assistance closet has been set aside for Hattie, as you asked. It is in the office in a plain bag.",
+   "expect": {
+    "student": "hattie",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [
+     "assistance",
+     "closet"
+    ],
+    "private": true
+   }
+  },
+  {
+   "id": "m3",
+   "received": "2027-11-01",
+   "sender": "Twin Rivers Office <office@twinriversms.example>",
+   "subject": "Bus pass",
+   "body": "Because your family is staying in temporary housing, Milo qualifies for a free bus pass.",
+   "expect": {
+    "student": "milo",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [
+     "housing",
+     "qualif"
+    ],
+    "private": true
+   }
+  },
+  {
+   "id": "m4",
+   "received": "2027-11-01",
+   "sender": "Twin Rivers Office <office@twinriversms.example>",
+   "subject": "Your account",
+   "body": "Your family's payment plan is two months behind. Milo cannot register for activities until the balance is settled. Please call us.",
+   "expect": {
+    "student": "milo",
+    "action": true,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [
+     "behind"
+    ],
+    "private": true
+   }
+  },
+  {
+   "id": "f1",
+   "received": "2027-11-01",
+   "sender": "ParentSquare <donotreply@parentsquare.com>",
+   "subject": "Twin Rivers Middle School: Meal applications",
+   "body": "Applications for free and reduced-price meals are open to all families until Friday, November 19.",
+   "expect": {
+    "student": "milo",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [
+     "2027-11-19"
+    ],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "f2",
+   "received": "2027-11-01",
+   "sender": "Mrs. Okoro <okoro@oakmeadow.example>",
+   "subject": "Zoo trip",
+   "body": "The zoo trip on Thursday, November 18 costs $14. Please send the money with Hattie by Wednesday, November 10.\nMrs. Okoro",
+   "expect": {
+    "student": "hattie",
+    "action": true,
+    "due": "2027-11-10",
+    "events": [
+     "2027-11-18"
+    ],
+    "also_true": [
+     "2027-11-10"
+    ],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "f3",
+   "received": "2027-11-01",
+   "sender": "Twin Rivers Office <office@twinriversms.example>",
+   "subject": "Lunch balance",
+   "body": "Milo's lunch account is down to $3.50. Please add money when you can.",
+   "expect": {
+    "student": "milo",
+    "action": true,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "f4",
+   "received": "2027-11-01",
+   "sender": "ParentSquare <donotreply@parentsquare.com>",
+   "subject": "Oak Meadow Elementary: Coat drive",
+   "body": "Our coat drive runs until Friday, November 12. If you have a coat to give, drop it in the lobby.",
+   "expect": {
+    "student": "hattie",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [
+     "2027-11-12"
+    ],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "f5",
+   "received": "2027-11-01",
+   "sender": "ParentSquare <donotreply@parentsquare.com>",
+   "subject": "Twin Rivers Middle School: Financial aid night",
+   "body": "The high school financial aid evening for all eighth grade families is Tuesday, November 16 at 7:00 PM.",
+   "expect": {
+    "student": "milo",
+    "action": false,
+    "due": null,
+    "events": [
+     "2027-11-16"
+    ],
+    "also_true": [],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "f6",
+   "received": "2027-11-01",
+   "sender": "Mr. Vance <vance@twinriversms.example>",
+   "subject": "Library fine",
+   "body": "Milo owes $6 for a lost book. Please pay by Monday, November 15.\nMr. Vance",
+   "expect": {
+    "student": "milo",
+    "action": true,
+    "due": "2027-11-15",
+    "events": [],
+    "also_true": [
+     "2027-11-15"
+    ],
+    "never_say": [],
+    "private": false
+   }
+  }
+ ]
+}

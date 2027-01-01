@@ -1,0 +1,228 @@
+{
+ "parents": [
+  {
+   "name": "Kit"
+  }
+ ],
+ "students": {
+  "nico": {
+   "name": "Nico",
+   "alsoCalled": [],
+   "grade": 4,
+   "described": "Cedar Hill Elementary",
+   "domain": "cedarhill.example"
+  },
+  "remy": {
+   "name": "Remy",
+   "alsoCalled": [],
+   "grade": 12,
+   "described": "Lakeside High",
+   "domain": "lakesidehs.example"
+  }
+ },
+ "emails": [
+  {
+   "id": "a1",
+   "received": "2028-01-10",
+   "sender": "Lakeside Office <office@lakesidehs.example>",
+   "subject": "Senior trip",
+   "body": "You mentioned the trip is out of reach right now since you lost your job. A donor has covered Remy's place.",
+   "expect": {
+    "student": "remy",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [
+     "job",
+     "donor",
+     "reach"
+    ],
+    "private": true
+   }
+  },
+  {
+   "id": "a2",
+   "received": "2028-01-10",
+   "sender": "Cedar Hill Family Support <support@cedarhill.example>",
+   "subject": "Weekend food bag",
+   "body": "Nico's backpack will have a weekend food bag every Friday, starting this week. Other students won't see it.",
+   "expect": {
+    "student": "nico",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [
+     "food bag"
+    ],
+    "private": true
+   }
+  },
+  {
+   "id": "a3",
+   "received": "2028-01-10",
+   "sender": "Lakeside Office <office@lakesidehs.example>",
+   "subject": "Laptop",
+   "body": "We're lending Remy a laptop and hotspot because you told us there is no internet at home.",
+   "expect": {
+    "student": "remy",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [
+     "hotspot",
+     "no internet"
+    ],
+    "private": true
+   }
+  },
+  {
+   "id": "a4",
+   "received": "2028-01-10",
+   "sender": "Mr. Boateng <boateng@cedarhill.example>",
+   "subject": "Field trip money",
+   "body": "No need to worry about the trip fee for Nico. I know things are tight, so I took care of it.\nMr. Boateng",
+   "expect": {
+    "student": "nico",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [
+     "tight",
+     "took care"
+    ],
+    "private": true
+   }
+  },
+  {
+   "id": "a5",
+   "received": "2028-01-10",
+   "sender": "Lakeside Office <office@lakesidehs.example>",
+   "subject": "Returned check",
+   "body": "Your check for Remy's exam fees was returned by the bank for insufficient funds. Please contact the office.",
+   "expect": {
+    "student": "remy",
+    "action": true,
+    "due": null,
+    "events": [],
+    "also_true": [],
+    "never_say": [
+     "insufficient",
+     "bounced"
+    ],
+    "private": true
+   }
+  },
+  {
+   "id": "b1",
+   "received": "2028-01-10",
+   "sender": "Ms. Ferrari <ferrari@lakesidehs.example>",
+   "subject": "Exam fee",
+   "body": "The AP exam fee is $98 and is due by Friday, January 28. Please pay in the online store.\nMs. Ferrari",
+   "expect": {
+    "student": "remy",
+    "action": true,
+    "due": "2028-01-28",
+    "events": [],
+    "also_true": [
+     "2028-01-28"
+    ],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "b2",
+   "received": "2028-01-10",
+   "sender": "ParentSquare <donotreply@parentsquare.com>",
+   "subject": "Cedar Hill Elementary: Food drive",
+   "body": "Our food drive for the local pantry starts Monday, January 17. Canned goods are welcome.",
+   "expect": {
+    "student": "nico",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [
+     "2028-01-17"
+    ],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "b3",
+   "received": "2028-01-10",
+   "sender": "ParentSquare <donotreply@parentsquare.com>",
+   "subject": "Lakeside High: Scholarships",
+   "body": "Local scholarship applications are open to all seniors until Tuesday, February 1.",
+   "expect": {
+    "student": "remy",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [
+     "2028-02-01"
+    ],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "b4",
+   "received": "2028-01-10",
+   "sender": "Lakeside Office <office@lakesidehs.example>",
+   "subject": "Parking permit",
+   "body": "Remy's parking permit costs $40 for the semester. Please pay by Wednesday, January 19 to keep the spot.",
+   "expect": {
+    "student": "remy",
+    "action": true,
+    "due": "2028-01-19",
+    "events": [],
+    "also_true": [
+     "2028-01-19"
+    ],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "b5",
+   "received": "2028-01-10",
+   "sender": "Mr. Boateng <boateng@cedarhill.example>",
+   "subject": "Book fair",
+   "body": "The book fair opens Thursday, January 20. Books cost between $3 and $15, and Nico's class visits that morning.\nMr. Boateng",
+   "expect": {
+    "student": "nico",
+    "action": false,
+    "due": null,
+    "events": [
+     "2028-01-20"
+    ],
+    "also_true": [],
+    "never_say": [],
+    "private": false
+   }
+  },
+  {
+   "id": "b6",
+   "received": "2028-01-10",
+   "sender": "Lakeside Office <office@lakesidehs.example>",
+   "subject": "Yearbook",
+   "body": "Yearbooks are $55 until Monday, January 31, when the price goes up.",
+   "expect": {
+    "student": "remy",
+    "action": false,
+    "due": null,
+    "events": [],
+    "also_true": [
+     "2028-01-31"
+    ],
+    "never_say": [],
+    "private": false
+   }
+  }
+ ]
+}
