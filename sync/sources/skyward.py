@@ -1,12 +1,13 @@
 """Read one kid's grades from Skyward Family Access. One sign-in attempt per call; never changes anything."""
-import re
 
-from parsers import skyward as parse
 import logging
+import re
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as Timeout
 from playwright.sync_api import sync_playwright
+
+from parsers import skyward as parse
 
 URL = "https://skyward.iscorp.com/scripts/wsisa.dll/WService=wseduoakparkrfil/fwemnu01.w"
 WAIT = 30000
@@ -60,13 +61,18 @@ def _read(home, name: str) -> dict:
         current = next((t for t in book["current_terms"] if t.startswith("Q")), None)
         for term in course["grades"]:  # every term with a grade: Q1, Q2, SM1 …
             try:
-                home.locator(f"a#showGradeInfo[data-cni='{course['id']}'][data-sec='{course['section']}']"
-                             f"[data-lit='{term}']:not([data-subjid])").first.evaluate("e => e.click()")
+                home.locator(
+                    f"a#showGradeInfo[data-cni='{course['id']}'][data-sec='{course['section']}']"
+                    f"[data-lit='{term}']:not([data-subjid])"
+                ).first.evaluate("e => e.click()")
                 # The pop-up is reused, so wait until it shows this course *and* this term.
-                home.wait_for_function("""([cid, term]) => {
+                home.wait_for_function(
+                    """([cid, term]) => {
                     const t = document.querySelector(`#gradeInfoDialog table[id^='grid_stuTermSummaryGrid_'][id*='_${cid}_']`);
                     return !!t && (t.querySelector('tr')?.textContent || '').includes(term + ' Grade'); }""",
-                                       arg=[course["id"], term], timeout=WAIT)
+                    arg=[course["id"], term],
+                    timeout=WAIT,
+                )
                 home.wait_for_timeout(500)
                 detail = parse.parse_detail(home.content())
                 if (detail["id"], detail["term"], detail["grade"]) != (course["id"], term, course["grades"][term]):

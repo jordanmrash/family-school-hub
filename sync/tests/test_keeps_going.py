@@ -1,6 +1,6 @@
 """Updates survive a computer that sleeps, and a family always learns what is wrong and what to do."""
+
 import json
-import sys
 import time
 from datetime import datetime, timedelta
 
@@ -43,6 +43,7 @@ def clock(monkeypatch):
 
 # Sleep
 
+
 def test_only_the_source_that_sleep_interrupted_is_free_to_retry(state, monkeypatch, clock, told):
     def slept(*args):
         clock[0] += 900
@@ -50,6 +51,7 @@ def test_only_the_source_that_sleep_interrupted_is_free_to_retry(state, monkeypa
 
     def broken(*args):
         raise ValueError
+
     monkeypatch.setitem(main.SOURCES, "skyward", slept)
     monkeypatch.setitem(main.SOURCES, "gmail", broken)
     for _ in range(3):
@@ -64,6 +66,7 @@ def test_sleep_while_saving_is_free_to_retry(state, monkeypatch, clock, told):
         def write(self, *args):
             clock[0] += 900
             raise ConnectionError
+
     monkeypatch.setitem(main.SOURCES, "gmail", lambda *a: None)
     for _ in range(3):
         with pytest.raises(ConnectionError):
@@ -81,6 +84,7 @@ def test_a_rejected_password_is_final_even_if_the_computer_slept(state, monkeypa
     def rejected(*args):
         clock[0] += 900
         raise main.skyward.AuthFailed("no")
+
     monkeypatch.setitem(main.SOURCES, "skyward", rejected)
     main.sync(FakeStore(), ["skyward"], NAMES, {}, NOW, state)
     assert not state.due("skyward", NOW) and len(told) == 1
@@ -119,11 +123,23 @@ def test_only_skyward_waits_for_a_half_awake_mac_and_no_try_is_used(state, monke
     assert main.names_to_run(state, ["gmail", "skyward"], NOW) == ["gmail", "skyward"]
 
 
-AWAKE, HALF_AWAKE = "Current System Capabilities are: CPU Graphics Audio Network \n", "Current System Capabilities are: CPU Network \n"
+AWAKE, HALF_AWAKE = (
+    "Current System Capabilities are: CPU Graphics Audio Network \n",
+    "Current System Capabilities are: CPU Network \n",
+)
 PLUGGED_IN, BATTERY = "Now drawing from 'AC Power'\n", "Now drawing from 'Battery Power'\n"
 
 
-@pytest.mark.parametrize("power, system, ready", [(BATTERY, AWAKE, True), (PLUGGED_IN, HALF_AWAKE, True), (BATTERY, HALF_AWAKE, False), ("", HALF_AWAKE, True), (BATTERY, "", True)])
+@pytest.mark.parametrize(
+    "power, system, ready",
+    [
+        (BATTERY, AWAKE, True),
+        (PLUGGED_IN, HALF_AWAKE, True),
+        (BATTERY, HALF_AWAKE, False),
+        ("", HALF_AWAKE, True),
+        (BATTERY, "", True),
+    ],
+)
 def test_awake_means_plugged_in_or_really_in_use(monkeypatch, power, system, ready):
     monkeypatch.setattr(main.appdir, "WINDOWS", False)
     monkeypatch.setattr(main, "pmset", {"batt": power, "systemstate": system}.get)
@@ -145,6 +161,7 @@ def test_time_asleep_is_a_steady_total():
 
 # Telling the family
 
+
 def test_a_try_that_will_be_repeated_tells_nobody(state, monkeypatch, clock, told):
     monkeypatch.setitem(main.SOURCES, "gmail", lambda *a: 1 / 0)
     main.sync(FakeStore(), ["gmail"], NAMES, {}, NOW, state)
@@ -163,10 +180,13 @@ def test_notices_reach_the_mac_safely(monkeypatch):
     monkeypatch.setattr(notify.appdir, "WINDOWS", False)
     monkeypatch.setattr(notify.subprocess, "run", lambda args, **k: ran.append(args))
     notify.notify('Gmail" & quit')
-    assert ran[0][0] == "/usr/bin/osascript" and ran[0][-1] == 'Gmail" & quit' and "quit" not in ran[0][2]  # passed beside the script, never inside it
+    assert (
+        ran[0][0] == "/usr/bin/osascript" and ran[0][-1] == 'Gmail" & quit' and "quit" not in ran[0][2]
+    )  # passed beside the script, never inside it
 
     def broken(*a, **k):
         raise OSError
+
     monkeypatch.setattr(notify.subprocess, "run", broken)
     notify.notify("still fine")
 
@@ -180,6 +200,7 @@ def test_a_try_out_copy_sends_no_notices(monkeypatch):
 
 # Skyward can wait
 
+
 def test_setup_can_finish_before_skyward_is_connected(site):  # noqa: F811
     site.saved["gmail"] = "p"
     code, _ = site.call("/api/finish", {"settings": FAMILY | {"summaries": False}})
@@ -189,6 +210,7 @@ def test_setup_can_finish_before_skyward_is_connected(site):  # noqa: F811
 def test_a_missing_skyward_sign_in_says_what_to_do_and_sends_no_notice(state, monkeypatch, clock, told):
     def none(name):
         raise main.keychain.SecretUnavailable("nothing saved")
+
     monkeypatch.setattr(main.keychain, "load", none)
     monkeypatch.setattr(main.skyward, "fetch", lambda *a: pytest.fail("tried to sign in"))
     kids = {"ava": NAMES["ava"]} if "ava" in NAMES else household.build(FAMILY)[0]
@@ -203,13 +225,21 @@ def test_the_page_is_told_what_is_wrong_and_who_is_waiting(site):  # noqa: F811
     store, stamp = Local(), NOW.isoformat()
     entry = lambda error: {"lastAttempt": stamp, "lastSuccess": None, "error": error, "stale": error is not None}
     for kid in ("ava", "ben"):
-        store.write(kid, "meta", {"sync_status": {"sources": {"gmail": entry("Gmail could not be reached"), "calendar": entry(None)}}})
+        store.write(
+            kid,
+            "meta",
+            {"sync_status": {"sources": {"gmail": entry("Gmail could not be reached"), "calendar": entry(None)}}},
+        )
     hub = json.loads(site.call("/api/data")[1])
     text = "School email could not update: Gmail could not be reached."
-    assert hub["problems"] == [{"source": "gmail", "text": f"{text} The app will try again by itself."}]  # once, not once per kid
+    assert hub["problems"] == [
+        {"source": "gmail", "text": f"{text} The app will try again by itself."}
+    ]  # once, not once per kid
     runs = RunState(site.home / "runs.json", ["08:00", "18:00"])
     runs.record("gmail", datetime.now(CHICAGO), ok=False, final=True)
-    assert json.loads(site.call("/api/data")[1])["problems"] == [{"source": "gmail", "text": text}]  # it won't, until the next scheduled time
+    assert json.loads(site.call("/api/data")[1])["problems"] == [
+        {"source": "gmail", "text": text}
+    ]  # it won't, until the next scheduled time
     waiting = {w["id"]: w for w in hub["waiting"]}
     assert waiting["ava"]["name"] == "Ava" and "Skyward" in waiting["ava"]["text"]
     assert "PowerSchool" in waiting["ben"]["text"] and "email" in waiting["ben"]["text"]
@@ -225,20 +255,30 @@ def test_every_school_email_guide_links_to_the_right_place():
     assert guides["parentsquare"]["link"] == "https://www.parentsquare.com/signin"
     assert guides["classroom"]["link"] == "https://mail.google.com"
     words = json.dumps(guides, ensure_ascii=False)
-    assert "next" not in guides["skyward_mail"]["why"] and "later step" not in words  # setup is over when these are shown
+    assert (
+        "next" not in guides["skyward_mail"]["why"] and "later step" not in words
+    )  # setup is over when these are shown
 
 
 # Two kids at a Skyward school
+
 
 def two_kids(monkeypatch, connected, fetch):
     def load(name):
         if name in connected:
             return "{}"
         raise main.keychain.SecretUnavailable("nothing saved")
+
     monkeypatch.setattr(main.keychain, "load", load)
     monkeypatch.setattr(main.skyward, "fetch", fetch)
     monkeypatch.setattr(main.pipeline, "save_skyward", lambda *a: None)
-    monkeypatch.setattr(main, "SkywardGuard", lambda path: type("Guard", (), {"allowed": lambda s: True, "auth_failed": lambda s: None, "succeeded": lambda s: None})())
+    monkeypatch.setattr(
+        main,
+        "SkywardGuard",
+        lambda path: type(
+            "Guard", (), {"allowed": lambda s: True, "auth_failed": lambda s: None, "succeeded": lambda s: None}
+        )(),
+    )
     return {"ava": NAMES["ava"] | {"name": "Ava"}, "max": NAMES["ava"] | {"name": "Max"}}
 
 
@@ -250,6 +290,7 @@ def test_one_unconnected_kid_does_not_mark_the_others_grades_as_failed(monkeypat
 def test_one_unconnected_kid_never_hides_the_others_problem(state, monkeypatch, clock, told):
     def broken(*args):
         raise TimeoutError
+
     kids = two_kids(monkeypatch, {"skyward-max"}, broken)
     assert main.sync(FakeStore(), ["skyward"], kids, {}, NOW, state) == {"skyward": "TimeoutError"}
     assert state.due("skyward", NOW)  # it will be tried again
@@ -289,12 +330,22 @@ def test_something_turned_off_is_no_longer_a_problem(site):  # noqa: F811
     assert texts() == []
 
 
-@pytest.mark.parametrize("error, text", [
-    ("TimeoutError", "Skyward could not update."),
-    ("'gmail' is not in Keychain", "Skyward could not update: The saved sign-in could not be opened. If this keeps happening, enter it again in Settings."),
-    ("'gmail' is not saved on this computer", "Skyward could not update: The saved sign-in could not be opened. If this keeps happening, enter it again in Settings."),
-    ("Skyward did not open", "Skyward could not update: Skyward did not open."),
-    ("Check the address.", "Skyward could not update: Check the address.")])
+@pytest.mark.parametrize(
+    "error, text",
+    [
+        ("TimeoutError", "Skyward could not update."),
+        (
+            "'gmail' is not in Keychain",
+            "Skyward could not update: The saved sign-in could not be opened. If this keeps happening, enter it again in Settings.",
+        ),
+        (
+            "'gmail' is not saved on this computer",
+            "Skyward could not update: The saved sign-in could not be opened. If this keeps happening, enter it again in Settings.",
+        ),
+        ("Skyward did not open", "Skyward could not update: Skyward did not open."),
+        ("Check the address.", "Skyward could not update: Check the address."),
+    ],
+)
 def test_errors_are_explained_in_words(error, text):
     assert notify.explain("skyward", error) == text
 
@@ -303,6 +354,7 @@ def test_a_failed_save_is_not_silent(state, monkeypatch, clock, told):
     class Broken(FakeStore):
         def write(self, *args):
             raise OSError
+
     monkeypatch.setitem(main.SOURCES, "gmail", lambda *a: None)
     for _ in range(3):
         with pytest.raises(OSError):
@@ -311,6 +363,7 @@ def test_a_failed_save_is_not_silent(state, monkeypatch, clock, told):
 
 
 # An update that gets stuck
+
 
 def stuck(state, monkeypatch, tries, before=100.0):
     monkeypatch.setattr(main.os, "_exit", lambda code: None)
@@ -340,10 +393,16 @@ def test_a_stuck_update_always_ends(state, monkeypatch, clock):
 
 # Fixing it in Settings
 
+
 def connect(site, monkeypatch):  # noqa: F811
     monkeypatch.setattr(server.skyward, "check", lambda *a: None)
     monkeypatch.setattr(server.updater, "stop", lambda: None)
-    assert site.call("/api/connect", {"kind": "skyward", "student": "ava", "username": "u", "password": "p", "settings": FAMILY})[0] == 200
+    assert (
+        site.call(
+            "/api/connect", {"kind": "skyward", "student": "ava", "username": "u", "password": "p", "settings": FAMILY}
+        )[0]
+        == 200
+    )
 
 
 def test_a_new_sign_in_is_used_right_away(site, monkeypatch):  # noqa: F811

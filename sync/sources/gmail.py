@@ -2,6 +2,7 @@
 
 The mailbox is opened read-only: nothing is ever marked read, moved, sent or deleted.
 """
+
 import email
 import email.policy
 import imaplib
@@ -50,8 +51,15 @@ def parse(raw: bytes, facts: str) -> Email:
             except LookupError:
                 bodies[part.get_content_type()] += data.decode("utf-8", "replace")
     when = imaplib.Internaldate2tuple(facts.encode())
-    return Email(_hex(re.search(r"X-GM-MSGID (\d+)", facts)[1]), str(message.get("From", "")), str(message.get("Subject", "")),
-                 int(time.mktime(when) * 1000), bodies["text/plain"], bodies["text/html"], _hex(re.search(r"X-GM-THRID (\d+)", facts)[1]))
+    return Email(
+        _hex(re.search(r"X-GM-MSGID (\d+)", facts)[1]),
+        str(message.get("From", "")),
+        str(message.get("Subject", "")),
+        int(time.mktime(when) * 1000),
+        bodies["text/plain"],
+        bodies["text/html"],
+        _hex(re.search(r"X-GM-THRID (\d+)", facts)[1]),
+    )
 
 
 class Mailbox:
@@ -88,7 +96,7 @@ class Mailbox:
         quoted = '"' + words.replace("\\", "\\\\").replace('"', '\\"') + '"'
         uids, ids = (self._ok(self.imap.uid("SEARCH", "X-GM-RAW", quoted))[0] or b"").decode().split(), []
         for start in range(0, len(uids), BATCH):
-            for line in self._ok(self.imap.uid("FETCH", ",".join(uids[start:start + BATCH]), "(UID X-GM-MSGID)")):
+            for line in self._ok(self.imap.uid("FETCH", ",".join(uids[start : start + BATCH]), "(UID X-GM-MSGID)")):
                 found = line.decode() if isinstance(line, bytes) else ""
                 number, uid = re.search(r"X-GM-MSGID (\d+)", found), re.search(r"\bUID (\d+)", found)
                 if number and uid:
@@ -97,17 +105,30 @@ class Mailbox:
         return ids
 
     def get(self, message_id: str) -> Email:
-        parts = self._ok(self.imap.uid("FETCH", self.uids[message_id], "(X-GM-MSGID X-GM-THRID INTERNALDATE BODY.PEEK[])"))
+        parts = self._ok(
+            self.imap.uid("FETCH", self.uids[message_id], "(X-GM-MSGID X-GM-THRID INTERNALDATE BODY.PEEK[])")
+        )
         pair = next((p for p in parts if isinstance(p, tuple)), None)
         if not pair:
             raise GmailError("Gmail did not return an email")
         return parse(pair[1], pair[0].decode() + " " + " ".join(p.decode() for p in parts if isinstance(p, bytes)))
 
     def replied(self, thread_id: str, after) -> bool:
-        uids = (self._ok(self.imap.uid("SEARCH", "X-GM-THRID", str(int(thread_id, 16)), "X-GM-RAW", '"in:sent"'))[0] or b"").decode().split()
+        uids = (
+            (
+                self._ok(self.imap.uid("SEARCH", "X-GM-THRID", str(int(thread_id, 16)), "X-GM-RAW", '"in:sent"'))[0]
+                or b""
+            )
+            .decode()
+            .split()
+        )
         if not uids:
             return False
-        dates = [imaplib.Internaldate2tuple(l) for l in self._ok(self.imap.uid("FETCH", ",".join(uids), "(INTERNALDATE)")) if isinstance(l, bytes)]
+        dates = [
+            imaplib.Internaldate2tuple(l)
+            for l in self._ok(self.imap.uid("FETCH", ",".join(uids), "(INTERNALDATE)"))
+            if isinstance(l, bytes)
+        ]
         return any(d and time.mktime(d) > after.timestamp() for d in dates)
 
 
@@ -134,11 +155,18 @@ def personal_search(days: int, students: dict, forwarders: list[str] = ()) -> st
     Leaves out automatic messages, which are handled elsewhere or not worth a summary.
     """
     systems = _systems(students)
-    domains, automatic = " OR ".join(s["domain"] for s in systems), " OR ".join(a for s in systems for a in s["automatic"])
+    domains, automatic = (
+        " OR ".join(s["domain"] for s in systems),
+        " OR ".join(a for s in systems for a in s["automatic"]),
+    )
     messages = [s["messages"] for s in systems if "messages" in s]  # teachers' messages sent through Canvas
-    mine = f"((from:({domains}) -from:({automatic})) OR from:parentsquare.com{"".join(f" OR from:{m}" for m in messages)})"  # Gmail reads "a -b OR c" as "a AND (-b OR c)"
-    forwarded = [f"(from:{f} subject:(Fwd OR FW) ({" OR ".join([domains, "parentsquare.com", *messages])}))" for f in forwarders]
-    return f'newer_than:{days}d ({" OR ".join([mine, *forwarded])}) -subject:("daily summary for" OR "weekly summary for")'
+    mine = f"((from:({domains}) -from:({automatic})) OR from:parentsquare.com{''.join(f' OR from:{m}' for m in messages)})"  # Gmail reads "a -b OR c" as "a AND (-b OR c)"
+    forwarded = [
+        f"(from:{f} subject:(Fwd OR FW) ({' OR '.join([domains, 'parentsquare.com', *messages])}))" for f in forwarders
+    ]
+    return (
+        f'newer_than:{days}d ({" OR ".join([mine, *forwarded])}) -subject:("daily summary for" OR "weekly summary for")'
+    )
 
 
 def classroom_search(days: int, forwarders: list[str]) -> str:

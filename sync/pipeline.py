@@ -1,4 +1,5 @@
 """Parsed reports → stored records → the summary the website reads."""
+
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -9,9 +10,18 @@ from parsers.router import address_of, route
 from runstate import CHICAGO
 from store import merge
 
+
 def uses(students: dict) -> dict:
     """Which sources each page depends on."""
-    kids = {s: ("gmail", "calendar", *(("skyward",) if p["portal"] == "skyward" else ()), *(("canvas",) if p.get("canvas") else ())) for s, p in students.items()}
+    kids = {
+        s: (
+            "gmail",
+            "calendar",
+            *(("skyward",) if p["portal"] == "skyward" else ()),
+            *(("canvas",) if p.get("canvas") else ()),
+        )
+        for s, p in students.items()
+    }
     return kids | {"parents": ("summaries", "family")}
 
 
@@ -36,7 +46,11 @@ def _only(matches: list, what: str) -> str:
 
 
 def _named(text: str, students: dict, portal: str) -> list:
-    return [s for s, p in students.items() if p["portal"] == portal and re.search(rf"(?<!\w){re.escape(p['portalName'])}(?!\w)", text)]
+    return [
+        s
+        for s, p in students.items()
+        if p["portal"] == portal and re.search(rf"(?<!\w){re.escape(p['portalName'])}(?!\w)", text)
+    ]
 
 
 def _first(name: str) -> str:
@@ -65,7 +79,14 @@ def read_mail(emails, students) -> MailResult:
             elif kind == "sky_attendance":
                 day = datetime.fromtimestamp(mail.received_ms / 1000, CHICAGO).date().isoformat()
                 found = skyward_alerts.parse_attendance(mail.text)
-                student = _only([s for s, p in students.items() if p["portal"] == "skyward" and _first(p["portalName"]) == _first(found["student"])], "attendance")
+                student = _only(
+                    [
+                        s
+                        for s, p in students.items()
+                        if p["portal"] == "skyward" and _first(p["portalName"]) == _first(found["student"])
+                    ],
+                    "attendance",
+                )
                 out.mail.setdefault(student, KidMail()).attendance[day] = found["entries"]
         except FormatChanged as error:
             out.errors.append(f"{kind}: {error}")
@@ -86,7 +107,11 @@ def read_classroom(emails, students, forwarders=()) -> ClassroomResult:
         try:
             found = classroom.parse(mail.html)
             first = _first(found["student"])
-            matches = [s for s, p in students.items() if first in {_first(n) for n in (p["portalName"], p["name"], *p.get("alsoCalled", []))}]
+            matches = [
+                s
+                for s, p in students.items()
+                if first in {_first(n) for n in (p["portalName"], p["name"], *p.get("alsoCalled", []))}
+            ]
             if len(matches) > 1:
                 matches = [s for s in matches if students[s]["upcoming"] == "classroom"]
             student = _only(matches, "Classroom summary")
@@ -110,7 +135,11 @@ def save_mail(store, found: MailResult, now) -> None:
             courses, work = merge.from_powerschool(kid.summary, reports)
             covered = {merge.slug(r["course"]) for r in reports}
             old = {k: v for k, v in store.collection(student, "assignments").items() if v["courseId"] in covered}
-            store.write(student, "assignments", merge.reconcile(old, work, "powerschool", {r["term"] for r in reports}, _today(now)))
+            store.write(
+                student,
+                "assignments",
+                merge.reconcile(old, work, "powerschool", {r["term"] for r in reports}, _today(now)),
+            )
             store.write(student, "meta", {"grades": {"asOf": kid.summary["as_of"], "courses": courses}})
 
 
@@ -126,25 +155,49 @@ def save_classroom(store, found: ClassroomResult, now) -> None:
             for w in digest["work"]:
                 key = (w["course"], w["title"])
                 old = items.get(key, {})
-                items[key] = {"course": w["course"], "title": w["title"], "due": w["due"] or old.get("due"),
-                              "firstSeen": old.get("firstSeen", digest["date"])}
+                items[key] = {
+                    "course": w["course"],
+                    "title": w["title"],
+                    "due": w["due"] or old.get("due"),
+                    "firstSeen": old.get("firstSeen", digest["date"]),
+                }
             for key, item in items.items():
                 item["missing"] = key in missing
             posts |= {(p["course"], p["posted"], p["text"]): p for p in digest["posts"]}
         oldest = (date.fromisoformat(doc["asOf"]) - timedelta(days=14)).isoformat()
-        store.write(student, "meta", {"classroom": {
-            "asOf": doc["asOf"], "items": [i for i in items.values() if (i["due"] or i["firstSeen"]) >= oldest],
-            "posts": [p for p in posts.values() if (p["posted"] or doc["asOf"]) >= oldest]}})
+        store.write(
+            student,
+            "meta",
+            {
+                "classroom": {
+                    "asOf": doc["asOf"],
+                    "items": [i for i in items.values() if (i["due"] or i["firstSeen"]) >= oldest],
+                    "posts": [p for p in posts.values() if (p["posted"] or doc["asOf"]) >= oldest],
+                }
+            },
+        )
 
 
 def save_canvas(store, student: str, work: list[dict], now) -> None:
     """Canvas sends everything that is coming up each time, so the new list replaces the old one."""
-    store.write(student, "meta", {"canvas": {"asOf": _today(now), "posts": [], "items": [w | {"firstSeen": _today(now), "missing": False} for w in work]}})
+    store.write(
+        student,
+        "meta",
+        {
+            "canvas": {
+                "asOf": _today(now),
+                "posts": [],
+                "items": [w | {"firstSeen": _today(now), "missing": False} for w in work],
+            }
+        },
+    )
 
 
 def save_skyward(store, student: str, book: dict, now) -> None:
     courses, work = merge.from_skyward(book)
-    records = merge.reconcile(store.collection(student, "assignments"), work, "skyward", set(book["current_terms"]), _today(now))
+    records = merge.reconcile(
+        store.collection(student, "assignments"), work, "skyward", set(book["current_terms"]), _today(now)
+    )
     store.write(student, "assignments", records)
     store.write(student, "meta", {"grades": {"asOf": _today(now), "courses": courses}})
 
@@ -158,7 +211,12 @@ def save_status(store, results: dict, now, students: dict) -> None:
         for name in set(needed) & set(results):
             error = results[name]
             last = now.isoformat() if error is None else sources.get(name, {}).get("lastSuccess")
-            sources[name] = {"lastAttempt": now.isoformat(), "lastSuccess": last, "error": error, "stale": error is not None}
+            sources[name] = {
+                "lastAttempt": now.isoformat(),
+                "lastSuccess": last,
+                "error": error,
+                "stale": error is not None,
+            }
         store.write(student, "meta", {"sync_status": {"sources": sources}})
 
 
@@ -169,16 +227,35 @@ def derive(store, student: str, profile: dict, now) -> None:
         return
     status = store.get(student, "meta", "sync_status") or {"sources": {}}
     work = store.collection(student, "assignments").values()
-    attendance = sorted((a for d, a in store.collection(student, "attendance").items() if d >= month_ago),
-                        key=lambda a: a["date"], reverse=True)
-    snapshot = {"date": today, "gradesAsOf": grades["asOf"], "pastDue": sum(w["status"] == "past_due" for w in work),
-                "courses": {c["courseId"]: {"grade": c["grade"], "percent": c["percent"], "score": c["score"]}
-                            for c in grades["courses"]},
-                "staleSources": sorted(n for n, s in status["sources"].items() if s["stale"])}
+    attendance = sorted(
+        (a for d, a in store.collection(student, "attendance").items() if d >= month_ago),
+        key=lambda a: a["date"],
+        reverse=True,
+    )
+    snapshot = {
+        "date": today,
+        "gradesAsOf": grades["asOf"],
+        "pastDue": sum(w["status"] == "past_due" for w in work),
+        "courses": {
+            c["courseId"]: {"grade": c["grade"], "percent": c["percent"], "score": c["score"]}
+            for c in grades["courses"]
+        },
+        "staleSources": sorted(n for n, s in status["sources"].items() if s["stale"]),
+    }
     store.write(student, "daily_snapshots", {today: snapshot})
     earlier = merge.week_ago(store.collection(student, "daily_snapshots"), today)
-    store.write(student, "meta", {"current_state": {
-        "lastUpdated": now.isoformat(), "profile": {k: profile[k] for k in ("name", "school", "grade", "source", "upcoming") if k in profile},
-        "gradesAsOf": grades["asOf"], "courses": grades["courses"],
-        "kpis": {"pastDue": snapshot["pastDue"], "ungraded": sum(w["status"] == "ungraded" for w in work)},
-        "weekAgo": earlier, "attendance": attendance}})
+    store.write(
+        student,
+        "meta",
+        {
+            "current_state": {
+                "lastUpdated": now.isoformat(),
+                "profile": {k: profile[k] for k in ("name", "school", "grade", "source", "upcoming") if k in profile},
+                "gradesAsOf": grades["asOf"],
+                "courses": grades["courses"],
+                "kpis": {"pastDue": snapshot["pastDue"], "ungraded": sum(w["status"] == "ungraded" for w in work)},
+                "weekAgo": earlier,
+                "attendance": attendance,
+            }
+        },
+    )

@@ -1,4 +1,5 @@
 """Windows won't replace a file while anything has it open, even for a moment. Saving and reading wait for it."""
+
 import os
 import threading
 from pathlib import Path
@@ -40,6 +41,7 @@ def test_saving_waits_while_the_file_is_open_elsewhere(home, monkeypatch, name):
             blocked.append(name)
             raise PermissionError(13, "Access is denied")
         real(new, old)
+
     monkeypatch.setattr(os, "replace", replace)
     closing = threading.Timer(0.2, reader.close)
     closing.start()
@@ -66,6 +68,7 @@ def test_reading_waits_while_the_file_is_being_replaced(home, monkeypatch, name)
             refused.append(name)
             raise PermissionError(13, "Access is denied")
         return real(self, *args, **kwargs)
+
     monkeypatch.setattr(Path, "read_text", read)
     assert READS[name](home) and len(refused) == 3
 
@@ -75,6 +78,7 @@ def test_a_file_that_stays_locked_is_still_an_error(home, monkeypatch):
 
     def never(*_):
         raise PermissionError(13, "Access is denied")
+
     monkeypatch.setattr(os, "replace", never)
     with pytest.raises(PermissionError):
         Local(home / "data").write("ava", "homework", {"marks": {}})

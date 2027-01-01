@@ -1,6 +1,6 @@
 [project]
 name = "family-school-hub"
-version = "0.6.3"
+version = "0.7.0"
 requires-python = ">=3.12"
 dependencies = [
   "beautifulsoup4>=4.12",
@@ -11,7 +11,10 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.14",
+]
 desktop = ["dmgbuild>=2; sys_platform == 'darwin'", "pyinstaller>=6.22", "pywebview>=6.2"]
 
 [tool.uv]

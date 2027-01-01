@@ -1,6 +1,9 @@
 """Invented classes and scores in Skyward's page layout."""
+
 import pytest
-from parsers import FormatChanged, skyward as sky
+
+from parsers import FormatChanged
+from parsers import skyward as sky
 
 
 def klass(cid, sec, name, period, teacher):
@@ -48,8 +51,16 @@ def test_gradebook_classes_and_letters():
     assert r["current_terms"] == ["Q2", "SM1"]
     assert r["missing_count"] == 2
     assert r["courses"] == [
-        {"id": "11", "section": "1", "course": "POTTERY A", "period": "1", "teacher": "JANE DOE", "grades": {"Q1": "B", "Q2": "C+"}},
-        {"id": "12", "section": "1", "course": "GYM", "period": "2", "teacher": "PAT ROE", "grades": {}}]
+        {
+            "id": "11",
+            "section": "1",
+            "course": "POTTERY A",
+            "period": "1",
+            "teacher": "JANE DOE",
+            "grades": {"Q1": "B", "Q2": "C+"},
+        },
+        {"id": "12", "section": "1", "course": "GYM", "period": "2", "teacher": "PAT ROE", "grades": {}},
+    ]
 
 
 def test_gradebook_without_classes_is_an_error():
@@ -65,8 +76,19 @@ def test_detail_summary():
 
 def test_detail_assignments():
     a = sky.parse_detail(DETAIL)["assignments"]
-    assert a[0] == {"id": "1", "due": "2026-12-09", "title": "Bowl", "category": "Homework", "mark": "A", "percent": 100.0,
-                    "points": 10.0, "possible": 10.0, "counts": True, "absent": None, "status": "graded"}
+    assert a[0] == {
+        "id": "1",
+        "due": "2026-12-09",
+        "title": "Bowl",
+        "category": "Homework",
+        "mark": "A",
+        "percent": 100.0,
+        "points": 10.0,
+        "possible": 10.0,
+        "counts": True,
+        "absent": None,
+        "status": "graded",
+    }
     assert [x["status"] for x in a] == ["graded", "missing", "ungraded", "graded", "graded"]
     assert a[2]["points"] is None and a[3]["absent"] == "Excused" and a[4]["counts"] is False
 
@@ -82,8 +104,18 @@ def test_detail_not_open_is_an_error():
 
 
 def test_missing():
-    assert sky.parse_missing(MISSING) == [{"id": "2", "due": "2026-12-08", "term": "Q2", "title": "Mug", "course": "POTTERY A",
-                                           "category": "Homework", "possible": 4.0, "absent": "Guardian Excusal"}]
+    assert sky.parse_missing(MISSING) == [
+        {
+            "id": "2",
+            "due": "2026-12-08",
+            "term": "Q2",
+            "title": "Mug",
+            "course": "POTTERY A",
+            "category": "Homework",
+            "possible": 4.0,
+            "absent": "Guardian Excusal",
+        }
+    ]
 
 
 def test_skill_scores_do_not_replace_the_class_letter():

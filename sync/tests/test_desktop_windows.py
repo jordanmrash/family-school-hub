@@ -1,4 +1,5 @@
 """What the desktop app does differently on Windows. Windows itself is pretend here."""
+
 import json
 import sys
 import types
@@ -35,15 +36,22 @@ def test_without_edges_page_viewer_the_browser_is_used(windows, monkeypatch):
     assert windows == ["ready", app.ADDRESS]
 
 
-@pytest.mark.parametrize("works, temporary, shown", [(True, False, app.ADDRESS), (False, False, "didn’t start"), (True, True, "Move the app first")])
+@pytest.mark.parametrize(
+    "works, temporary, shown",
+    [(True, False, app.ADDRESS), (False, False, "didn’t start"), (True, True, "Move the app first")],
+)
 def test_the_window_appears_before_the_background_part_is_ready(windows, monkeypatch, works, temporary, shown):
     pages, order = [], []
 
     class Window:
         load_url = load_html = lambda self, page: pages.append(page)
+
     view, menu = types.ModuleType("webview"), types.ModuleType("webview.menu")
     menu.Menu = menu.MenuAction = lambda *a: a
-    view.settings, view.create_window = {}, lambda title, html, **k: pages.append(html) or order.append("window") or Window()
+    view.settings, view.create_window = (
+        {},
+        lambda title, html, **k: pages.append(html) or order.append("window") or Window(),
+    )
     view.start = lambda work, **k: work()
     monkeypatch.setitem(sys.modules, "webview", view)
     monkeypatch.setitem(sys.modules, "webview.menu", menu)
@@ -77,7 +85,12 @@ def test_the_check_is_saved_when_there_is_nowhere_to_print(monkeypatch, tmp_path
     monkeypatch.setattr(sys, "stdout", None)
     code = desktop.check()
     result = json.loads((tmp_path / "check.json").read_text(encoding="utf-8"))
-    assert code == 1 and result["version"] == appdir.VERSION and result["page"] is False and "ZeroDivisionError" in result["ai"]
+    assert (
+        code == 1
+        and result["version"] == appdir.VERSION
+        and result["page"] is False
+        and "ZeroDivisionError" in result["ai"]
+    )
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")

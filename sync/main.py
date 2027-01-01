@@ -1,9 +1,10 @@
 """One update: read the family's school information and save it on this computer.
 
-  main.py               read everything now
-  main.py --if-stale    read only what is due (used by the schedule)
-  main.py --only gmail|skyward|canvas|summaries|calendar|family
+main.py               read everything now
+main.py --if-stale    read only what is due (used by the schedule)
+main.py --only gmail|skyward|canvas|summaries|calendar|family
 """
+
 import argparse
 import ctypes
 import json
@@ -20,13 +21,12 @@ from logging.handlers import RotatingFileHandler
 import appdir
 import household
 import keychain
-from notify import explain, notify
 import pipeline
 import summaries
-from sources import calendars, canvas, family
 from llm import builtin, runner
+from notify import explain, notify
 from runstate import CHICAGO, STATE_DIR, RunState, SkywardGuard
-from sources import gmail, skyward
+from sources import calendars, canvas, family, gmail, skyward
 
 TIME_LIMIT = 15 * 60
 SUMMARY_LIMIT = 3 * 60 * 60  # the built-in AI can be slow on an old computer, and nothing else is waiting for it
@@ -40,12 +40,24 @@ class Paused(RuntimeError):
 
 class NotConnected(Paused):
     """A kid has no saved sign-in at all. Not a failure — just not set up yet."""
+
     pass
 
 
 def describe(error: Exception) -> str:
     """Our own messages are safe to store; others could quote private data, so only name them."""
-    ours = (Paused, skyward.SkywardError, keychain.SecretUnavailable, runner.ModelUnavailable, calendars.FeedError, family.CalendarError, canvas.CanvasError, gmail.GmailError, pipeline.FormatChanged, household.SetupError)
+    ours = (
+        Paused,
+        skyward.SkywardError,
+        keychain.SecretUnavailable,
+        runner.ModelUnavailable,
+        calendars.FeedError,
+        family.CalendarError,
+        canvas.CanvasError,
+        gmail.GmailError,
+        pipeline.FormatChanged,
+        household.SetupError,
+    )
     return str(error) if isinstance(error, ours) else type(error).__name__
 
 
@@ -103,7 +115,10 @@ def names_to_run(state, names, now) -> list:
 
 def look_back(store, owners, source, config, now) -> int:
     """Days of email to read: since the last good run of whichever page is furthest behind."""
-    seen = [(store.get(o, "meta", "sync_status") or {}).get("sources", {}).get(source, {}).get("lastSuccess") for o in owners]
+    seen = [
+        (store.get(o, "meta", "sync_status") or {}).get("sources", {}).get(source, {}).get("lastSuccess")
+        for o in owners
+    ]
     if not all(seen):
         return config["first_run_days"]
     last = min(seen, key=datetime.fromisoformat)
@@ -113,7 +128,9 @@ def look_back(store, owners, source, config, now) -> int:
 def run_gmail(store, students, config, now):
     days, box = look_back(store, list(students), "gmail", config, now), gmail.service(config)
     try:
-        found = pipeline.read_mail([box.get(i) for i in box.search(gmail.query(days, gmail.report_senders(students)))], students)
+        found = pipeline.read_mail(
+            [box.get(i) for i in box.search(gmail.query(days, gmail.report_senders(students)))], students
+        )
         pipeline.save_mail(store, found, now)
         forwarders = config["classroom_forwarders"]
         # Use first_run_days if any kid with upcoming=classroom has no saved classroom meta yet
@@ -123,7 +140,9 @@ def run_gmail(store, students, config, now):
                 break
         else:
             classroom_days = days
-        digests = pipeline.read_classroom([box.get(i) for i in box.search(gmail.classroom_search(classroom_days, forwarders))], students, forwarders)
+        digests = pipeline.read_classroom(
+            [box.get(i) for i in box.search(gmail.classroom_search(classroom_days, forwarders))], students, forwarders
+        )
     finally:
         box.close()
     pipeline.save_classroom(store, digests, now)
@@ -168,7 +187,9 @@ def run_skyward(store, students, config, now):
     if problems:
         others = [p for p in problems if not isinstance(p, NotConnected)]
         if others:
-            raise min(others, key=lambda p: not isinstance(p, (Paused, skyward.AuthFailed)))  # a password problem matters most
+            raise min(
+                others, key=lambda p: not isinstance(p, (Paused, skyward.AuthFailed))
+            )  # a password problem matters most
         if not read_any:
             raise problems[0]
 
@@ -187,7 +208,9 @@ def run_canvas(store, students, config, now):
 
 def run_summaries(store, students, config, now):
     ours = config["summarizer"] == "builtin"
-    ai = None if ours else runner.ai(config, students)  # before Gmail opens: a missing key shows early, and its time starts now
+    ai = (
+        None if ours else runner.ai(config, students)
+    )  # before Gmail opens: a missing key shows early, and its time starts now
     days, box = look_back(store, ["parents"], "summaries", config, now), gmail.service(config)
     try:
         ids = box.search(gmail.personal_search(days, students, config["classroom_forwarders"]))
@@ -201,7 +224,9 @@ def run_summaries(store, students, config, now):
             summaries.save(store, emails, lambda mail, text: runner.summarize(mail, text, ai), now, config["gmail"])
         elif emails:  # the engine takes memory, so start it only when there is work
             with builtin.Engine() as engine:
-                summaries.save(store, emails, counted(store, len(emails), patient(config, students, engine)), now, config["gmail"])
+                summaries.save(
+                    store, emails, counted(store, len(emails), patient(config, students, engine)), now, config["gmail"]
+                )
     finally:
         if ours:
             store.write("parents", "meta", {"summary_progress": None})
@@ -223,6 +248,7 @@ def counted(store, total, ask):
         finally:
             done += 1
             store.write("parents", "meta", {"summary_progress": {"done": done, "total": total}})
+
     return step
 
 
@@ -239,6 +265,7 @@ def patient(config, students, engine):
                 raise
             ai = runner.ai(config, students, engine)  # it has a new address and key, for this email and all later ones
             return runner.summarize(mail, text, ai)
+
     return ask
 
 
@@ -259,7 +286,14 @@ def run_family(store, students, config, now):
     store.write("parents", "meta", {"family_calendar": {"asOf": now.isoformat(), "events": family.read(now.date())}})
 
 
-SOURCES = {"gmail": run_gmail, "skyward": run_skyward, "canvas": run_canvas, "summaries": run_summaries, "calendar": run_calendar, "family": run_family}
+SOURCES = {
+    "gmail": run_gmail,
+    "skyward": run_skyward,
+    "canvas": run_canvas,
+    "summaries": run_summaries,
+    "calendar": run_calendar,
+    "family": run_family,
+}
 
 
 SLEEP_TEXT = "The computer went to sleep during the update"
@@ -290,7 +324,9 @@ def sync(store, names, students, config, now, state=None) -> dict:
     saved = False
     try:
         pipeline.save_status(store, results, now, students)
-        store.write("parents", "meta", {"household": {"students": list(students), "summaries": config.get("summaries", False)}})
+        store.write(
+            "parents", "meta", {"household": {"students": list(students), "summaries": config.get("summaries", False)}}
+        )
         for student, profile in students.items():
             pipeline.derive(store, student, profile, now)
         saved = True
@@ -299,7 +335,13 @@ def sync(store, names, students, config, now, state=None) -> dict:
         save_slept = save_after - save_before > NAP
         for name, error in results.items() if state else ():
             ok = saved and error is None
-            state.record(name, now, ok=ok, final=name in finals, **({"slept": True} if name in slept or (save_slept and error is None) else {}))
+            state.record(
+                name,
+                now,
+                ok=ok,
+                final=name in finals,
+                **({"slept": True} if name in slept or (save_slept and error is None) else {}),
+            )
             # Say so once it won't be tried again until the next scheduled time. With no schedule, the family is looking at the page.
             if not ok and state.run_at and name not in not_connected and not state.due(name, now):
                 notify(explain(name, error or "It could not be saved on this computer"))
@@ -311,9 +353,11 @@ def lock_file(handle) -> bool:
     try:
         if appdir.WINDOWS:
             import msvcrt
+
             msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
+
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return True
     except OSError:
@@ -341,7 +385,11 @@ def give_up(state, names, now, students, store, asleep) -> None:
 def rounds(names, config) -> list:
     """The built-in AI goes last, by itself, so grades are saved first and it can take its time."""
     if config["summarizer"] == "builtin" and "summaries" in names:
-        return [(part, limit) for part, limit in (([n for n in names if n != "summaries"], TIME_LIMIT), (["summaries"], SUMMARY_LIMIT)) if part]
+        return [
+            (part, limit)
+            for part, limit in (([n for n in names if n != "summaries"], TIME_LIMIT), (["summaries"], SUMMARY_LIMIT))
+            if part
+        ]
     return [(names, TIME_LIMIT)]
 
 
@@ -352,8 +400,11 @@ def main() -> int:
     args = args.parse_args()
 
     appdir.prepare()
-    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s",
-                        handlers=[RotatingFileHandler(STATE_DIR / "sync.log", maxBytes=500_000, backupCount=3, encoding="utf-8")])
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[RotatingFileHandler(STATE_DIR / "sync.log", maxBytes=500_000, backupCount=3, encoding="utf-8")],
+    )
     log.setLevel(logging.INFO)
     with open(STATE_DIR / "lock", "w") as lock:
         if not lock_file(lock):
@@ -370,8 +421,11 @@ def main() -> int:
             if not names:
                 return 0
         from store.local import Local
+
         if config["summarizer"] == "builtin":
-            Local().write("parents", "meta", {"summary_progress": None})  # a cut-off update must not leave progress behind
+            Local().write(
+                "parents", "meta", {"summary_progress": None}
+            )  # a cut-off update must not leave progress behind
         results = {}
         for part, limit in rounds(names, config):
             watchdog = threading.Timer(limit, give_up, (state, part, now, students, Local(), time_asleep()))

@@ -3,6 +3,7 @@
 The page and the pop-ups use this same list. Homework follows the same rules as ahead() in frontend/src/homework.ts.
 Dismissing is kept apart for the parents and for each student, so one never changes what the other sees.
 """
+
 import re
 import threading
 from datetime import date, datetime, time, timedelta
@@ -21,8 +22,14 @@ AT_ONCE = 3  # named in one pop-up
 PRIVATE, PRIVATE_POPUP = "Open this private email in Gmail to see what it asks.", "A private email to open in Gmail"
 
 # The summaries say what to do in a sentence, not what kind of thing it is, so the words decide.
-PAY = re.compile(r"\$\s?\d|\b(pay(?! attention)|pays|paying|payments?|fees?|deposit|money|cash|dues|owed?|owes|buy|purchase|tuition|order(?! to\b)|(?:a|by|send) checks?|(?:lunch|account|meal|overdue|outstanding) balance|balance due)\b", re.I)
-FORM = re.compile(r"\b(sign(?![\s-]*(?:up|in|on|out)\b)|signed|signing|signatures?|permission|consent|waivers?|slips?|forms?(?! (?:of|an?)\b)|paperwork|questionnaire)\b", re.I)
+PAY = re.compile(
+    r"\$\s?\d|\b(pay(?! attention)|pays|paying|payments?|fees?|deposit|money|cash|dues|owed?|owes|buy|purchase|tuition|order(?! to\b)|(?:a|by|send) checks?|(?:lunch|account|meal|overdue|outstanding) balance|balance due)\b",
+    re.I,
+)
+FORM = re.compile(
+    r"\b(sign(?![\s-]*(?:up|in|on|out)\b)|signed|signing|signatures?|permission|consent|waivers?|slips?|forms?(?! (?:of|an?)\b)|paperwork|questionnaire)\b",
+    re.I,
+)
 
 _lock = threading.Lock()
 
@@ -43,9 +50,22 @@ def kinds(action: str, subject: str) -> list[str]:
 def _homework(store, kid: str, profile: dict, soon: set) -> list[dict]:
     saved = homework.read(store, kid)
     school = (store.get(kid, "meta", "canvas" if profile["canvas"] else "classroom") or {}).get("items", [])
-    work = {f"c:{i['course']}:{i['title']}:{i['due'] or ''}": i for i in school if not i["missing"]} | {f"h:{key}": i for key, i in saved["added"].items()}
-    return [{"id": f"{kid}/{key}", "kinds": ["homework"], "student": kid, "name": profile["name"], "title": i["title"], "note": i["course"], "due": i["due"]}
-            for key, i in work.items() if i["due"] in soon and key not in saved["marks"]]
+    work = {f"c:{i['course']}:{i['title']}:{i['due'] or ''}": i for i in school if not i["missing"]} | {
+        f"h:{key}": i for key, i in saved["added"].items()
+    }
+    return [
+        {
+            "id": f"{kid}/{key}",
+            "kinds": ["homework"],
+            "student": kid,
+            "name": profile["name"],
+            "title": i["title"],
+            "note": i["course"],
+            "due": i["due"],
+        }
+        for key, i in work.items()
+        if i["due"] in soon and key not in saved["marks"]
+    ]
 
 
 def _email(store, kids: dict, choices: dict, now: datetime) -> list[dict]:
@@ -57,12 +77,25 @@ def _email(store, kids: dict, choices: dict, now: datetime) -> list[dict]:
         asks = kinds(m["action"], m["subject"]) or (["private"] if private else [])
         if m["replied"] and "payments" not in asks:  # answering can settle a form, but it doesn't pay for anything
             continue
-        current = today <= date.fromisoformat(m["due"]) <= today + timedelta(SOON) if m["due"] else now - datetime.fromisoformat(m["received"]) < timedelta(UNDATED)
+        current = (
+            today <= date.fromisoformat(m["due"]) <= today + timedelta(SOON)
+            if m["due"]
+            else now - datetime.fromisoformat(m["received"]) < timedelta(UNDATED)
+        )
         asks = [kind for kind in asks if choices[kind]]
         if current and asks:
             kid = None if m["student"] == "both" else m["student"]
-            found.append({"id": f"parents/{key}", "kinds": asks, "student": kid, "name": kid and kids[kid]["name"], "title": PRIVATE if private else m["action"],
-                          "note": f"Email from {m['from']}" + ("" if private else f": {m['subject']}"), "due": m["due"]})
+            found.append(
+                {
+                    "id": f"parents/{key}",
+                    "kinds": asks,
+                    "student": kid,
+                    "name": kid and kids[kid]["name"],
+                    "title": PRIVATE if private else m["action"],
+                    "note": f"Email from {m['from']}" + ("" if private else f": {m['subject']}"),
+                    "due": m["due"],
+                }
+            )
     return found
 
 
@@ -72,15 +105,28 @@ def current(store, kids: dict, config: dict, shown: str | None, now: datetime) -
     if not choices["on"]:
         return []
     soon = {(now.date() + timedelta(n)).isoformat() for n in (0, 1)}
-    found = [a for kid, profile in kids.items() if choices["homework"] and shown in (None, kid) for a in _homework(store, kid, profile, soon)]
+    found = [
+        a
+        for kid, profile in kids.items()
+        if choices["homework"] and shown in (None, kid)
+        for a in _homework(store, kid, profile, soon)
+    ]
     if not shown and config["summaries"]:
         found += _email(store, kids, choices, now)
     seen = store.get(shown or "parents", "alerts", "seen") or {}
 
     def hidden(a: dict) -> bool:
         past = seen.get(a["id"])
-        return past is not None and past["due"] == a["due"] and (past["until"] is None or now < datetime.fromisoformat(past["until"]))
-    return sorted((a for a in found if not hidden(a)), key=lambda a: (a["due"] or "9999", a["kinds"] == ["homework"], a["name"] or "~", a["title"]))
+        return (
+            past is not None
+            and past["due"] == a["due"]
+            and (past["until"] is None or now < datetime.fromisoformat(past["until"]))
+        )
+
+    return sorted(
+        (a for a in found if not hidden(a)),
+        key=lambda a: (a["due"] or "9999", a["kinds"] == ["homework"], a["name"] or "~", a["title"]),
+    )
 
 
 def _back(due: str | None, now: datetime) -> datetime:
@@ -105,7 +151,11 @@ def answer(store, kids: dict, config: dict, shown: str | None, key, action, now:
         if alert:
             back = _back(alert["due"], now).isoformat() if action == "later" else None
             seen = _recent(store.get(owner, "alerts", "seen") or {}, now.date(), lambda e: e["at"])
-            store.write(owner, "alerts", {"seen": seen | {key: {"due": alert["due"], "until": back, "at": now.date().isoformat()}}})
+            store.write(
+                owner,
+                "alerts",
+                {"seen": seen | {key: {"due": alert["due"], "until": back, "at": now.date().isoformat()}}},
+            )
     return {"alerts": current(store, kids, config, shown, now), "back": back}
 
 
@@ -124,10 +174,19 @@ def popups(store, kids: dict, config: dict, shown: str | None, now: datetime) ->
         new = [a for a in current(store, kids, config, shown, now) if a["due"] in days and name(a) not in done]
         if new:  # written down first: one that's lost is better than one that repeats
             store.write("parents", "alerts", {"popped": done | {name(a): today.isoformat() for a in new}})
-    return [_sentence(word, group, bool(shown)) for due, word in days.items() if (group := [a for a in new if a["due"] == due])]
+    return [
+        _sentence(word, group, bool(shown))
+        for due, word in days.items()
+        if (group := [a for a in new if a["due"] == due])
+    ]
 
 
 def _sentence(word: str, group: list[dict], own: bool) -> str:
     short = lambda text: text if len(text) <= 80 else text[:79].rstrip() + "…"
-    names = [PRIVATE_POPUP if a["title"] == PRIVATE else short(a["title"].rstrip(". ")) + (f" ({a['name']})" if a["name"] and not own else "") for a in group[:AT_ONCE]]
+    names = [
+        PRIVATE_POPUP
+        if a["title"] == PRIVATE
+        else short(a["title"].rstrip(". ")) + (f" ({a['name']})" if a["name"] and not own else "")
+        for a in group[:AT_ONCE]
+    ]
     return f"Due {word}: {', '.join(names)}" + (f" and {len(group) - AT_ONCE} more" if len(group) > AT_ONCE else "")

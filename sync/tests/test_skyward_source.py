@@ -1,8 +1,10 @@
 """Sign-in safety, tested only against a fake page on this Mac, never the real Skyward."""
+
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+
 from runstate import SkywardGuard
 from sources import skyward
 

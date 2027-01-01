@@ -1,5 +1,7 @@
 """All names, courses and scores here are invented."""
+
 import pytest
+
 from parsers import powerschool as ps
 
 PROGRESS = """Grading period:  T2
@@ -49,18 +51,36 @@ TOTALS
 def test_progress_header():
     r = ps.parse_progress(PROGRESS)
     assert (r["student"], r["course"], r["term"], r["period"], r["teacher"], r["grade"]) == (
-        "Alex R.", "Pottery 6", "T2", "2(A) 2(B)", "Doe, Jane", "B+")
+        "Alex R.",
+        "Pottery 6",
+        "T2",
+        "2(A) 2(B)",
+        "Doe, Jane",
+        "B+",
+    )
 
 
 def test_assignment_title_may_itself_contain_grade_and_parentheses():
     a = ps.parse_progress(PROGRESS)["assignments"][0]
-    assert a == {"date": "2026-12-01", "title": "3. Grade: A Study of Bowls (Part 1)", "mark": "A+",
-                 "points": 20.0, "possible": 20.0, "exempt": False, "status": "graded"}
+    assert a == {
+        "date": "2026-12-01",
+        "title": "3. Grade: A Study of Bowls (Part 1)",
+        "mark": "A+",
+        "points": 20.0,
+        "possible": 20.0,
+        "exempt": False,
+        "status": "graded",
+    }
 
 
 def test_assignment_statuses():
     assert [a["status"] for a in ps.parse_progress(PROGRESS)["assignments"]] == [
-        "graded", "missing", "absent", "ungraded", "exempt"]
+        "graded",
+        "missing",
+        "absent",
+        "ungraded",
+        "exempt",
+    ]
 
 
 def test_ungraded_has_no_points():
@@ -75,6 +95,7 @@ def test_course_without_overall_grade():
 
 def test_single_space_layout_parses_the_same():
     import re
+
     tight = "\n".join(re.sub(r"(?<=\S) +", " ", line) for line in PROGRESS.splitlines())
     assert ps.parse_progress(tight) == ps.parse_progress(PROGRESS)
 
@@ -93,8 +114,16 @@ def test_summary():
     r = ps.parse_summary(SUMMARY)
     assert r["as_of"] == "2026-12-11"
     assert r["courses"] == [
-        {"period": "1(A) 1(B)", "course": "Pottery 6", "teacher": "Doe, Jane", "grade": "B+", "absences": 9, "tardies": 2},
-        {"period": "7(A)", "course": "Choir", "teacher": "Roe, Pat E", "grade": None, "absences": 0, "tardies": 1}]
+        {
+            "period": "1(A) 1(B)",
+            "course": "Pottery 6",
+            "teacher": "Doe, Jane",
+            "grade": "B+",
+            "absences": 9,
+            "tardies": 2,
+        },
+        {"period": "7(A)", "course": "Choir", "teacher": "Roe, Pat E", "grade": None, "absences": 0, "tardies": 1},
+    ]
 
 
 def test_summary_with_unreadable_course_is_an_error():
@@ -107,5 +136,6 @@ def test_attendance():
     assert r["entries"] == [
         {"period": "1(A)", "date": "2026-08-26", "code": "1st"},
         {"period": "1(B)", "date": "2026-09-11", "code": "ILL"},
-        {"period": "2(A)", "date": "2026-09-15", "code": "UTC"}]
+        {"period": "2(A)", "date": "2026-09-15", "code": "UTC"},
+    ]
     assert (r["absences"], r["tardies"]) == (2, 1)

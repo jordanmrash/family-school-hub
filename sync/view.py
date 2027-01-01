@@ -1,4 +1,5 @@
 """Whether the page shows the parents' side or one student. The PIN keeps kids out of the parents' side; it isn't strong security."""
+
 import hashlib
 import hmac
 import json

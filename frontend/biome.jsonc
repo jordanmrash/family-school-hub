@@ -1,0 +1,26 @@
+// Style rules for the page's code. Run ./package/check-style.sh, or add --fix to tidy the code.
+{
+  "files": { "includes": ["src/**", "*.ts", "package.json", "tsconfig.json"] },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "javascript": { "formatter": { "arrowParentheses": "asNeeded" } },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "assist": { "enabled": false }, // import order is left alone: in main.tsx it decides which styles win
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "a11y": {
+        "noAutofocus": "off", // the PIN box opens because the parent just asked for it
+        "noNoninteractiveTabindex": "off", // charts take focus so arrow keys can read them
+        "useAriaPropsSupportedByRole": "off", // the unread count says what it's counting
+        "useButtonType": "off", // only buttons inside forms submit, and those are meant to
+        "useSemanticElements": "off" // role="group" on button rows, which a fieldset would restyle
+      },
+      "correctness": { "noComponentHookFactories": "off" }, // one tiny Back button, with no state to lose
+      "style": { "noNonNullAssertion": "off" }, // used where the line before already checked
+      "suspicious": {
+        "noArrayIndexKey": "off", // fixed lists that are never reordered
+        "noDuplicateTestHooks": "off" // false alarm: our own before() and after() helpers
+      }
+    }
+  }
+}

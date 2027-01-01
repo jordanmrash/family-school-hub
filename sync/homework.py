@@ -1,4 +1,5 @@
 """Homework marks and homework the family types in. Kept separate from school data."""
+
 import secrets
 import threading
 from datetime import date, datetime
@@ -12,10 +13,7 @@ _lock = threading.Lock()
 
 def read(store, kid: str) -> dict:
     """What the family has marked or typed in for this kid."""
-    return {
-        "marks": store.get(kid, "homework", "marks") or {},
-        "added": store.get(kid, "homework", "added") or {}
-    }
+    return {"marks": store.get(kid, "homework", "marks") or {}, "added": store.get(kid, "homework", "added") or {}}
 
 
 def mark(store, kid: str, key: str, status: str, by: str) -> dict:
@@ -33,11 +31,7 @@ def mark(store, kid: str, key: str, status: str, by: str) -> dict:
         if status == "todo":
             marks.pop(key, None)
         else:
-            marks[key] = {
-                "status": status,
-                "by": by,
-                "at": datetime.now(CHICAGO).date().isoformat()
-            }
+            marks[key] = {"status": status, "by": by, "at": datetime.now(CHICAGO).date().isoformat()}
 
         store.write(kid, "homework", {"marks": marks, "added": added})
         return read(store, kid)
@@ -64,12 +58,7 @@ def add(store, kid: str, title: str, course: str, due: str | None, by: str) -> d
         added = hw["added"].copy()
 
         id = secrets.token_hex(6)
-        added[id] = {
-            "title": title.strip(),
-            "course": course,
-            "due": due,
-            "by": by
-        }
+        added[id] = {"title": title.strip(), "course": course, "due": due, "by": by}
 
         store.write(kid, "homework", {"marks": marks, "added": added})
         return read(store, kid)

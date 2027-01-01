@@ -1,5 +1,4 @@
 """Progress tracking: counts written while summarizing, cleared at the end."""
-import json
 
 import pytest
 
@@ -58,8 +57,6 @@ def test_leftover_is_gone_before_grades_are_read(monkeypatch):
     store.write("parents", "meta", {"summary_progress": {"done": 5, "total": 10}})
 
     # main.main() would clear it; we test the clearing itself
-    from store.local import Local
-    import household
 
     class FakeLocal(FakeStore):
         pass
@@ -79,7 +76,13 @@ def test_dashboard_with_and_without_a_running_update(monkeypatch, tmp_path):
     monkeypatch.setattr(server.household.load, "__defaults__", (tmp_path / "family.json",))
     monkeypatch.setattr(server.Local.__init__, "__defaults__", (tmp_path / "data",))
     secrets = {}
-    for name, fake in (("store", secrets.__setitem__), ("load", secrets.__getitem__), ("has", secrets.__contains__), ("delete", lambda n: secrets.pop(n, None)), ("delete_all", secrets.clear)):
+    for name, fake in (
+        ("store", secrets.__setitem__),
+        ("load", secrets.__getitem__),
+        ("has", secrets.__contains__),
+        ("delete", lambda n: secrets.pop(n, None)),
+        ("delete_all", secrets.clear),
+    ):
         monkeypatch.setattr(server.keychain, name, fake, raising=False)
 
     # Write a family with builtin summarizer

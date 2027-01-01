@@ -1,4 +1,5 @@
 """The dashboard and setup page, served only to this computer."""
+
 import json
 import logging
 import re
@@ -8,15 +9,14 @@ import subprocess
 import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 import alerts
 import appdir
 import autostart
 import guides
 import hardware
-import household
 import homework
+import household
 import keychain
 import pipeline
 import view
@@ -30,7 +30,13 @@ from store.local import Local
 PORT = appdir.PORT
 NAME = "family-school-hub"
 ROOT = appdir.ROOT
-TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
+TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".woff2": "font/woff2",
+    ".svg": "image/svg+xml",
+}
 MAX_BODY = 100_000
 SNAPSHOTS = 31
 NOT_CONNECTED = household.SKYWARD_NOT_CONNECTED
@@ -99,8 +105,15 @@ def setup_state() -> dict:
     kids = household.load()[0] if raw else {}
     names += [f"skyward-{k}" for k, p in kids.items() if p["portal"] == "skyward"]
     names += [f"canvas-{k}" for k, p in kids.items() if p["upcoming"] == "canvas"]
-    return {"settings": raw, "saved": [n for n in names if keychain.has(n)], "updating": updater.running(), "builtin": has_builtin(),
-            "schools": [{"id": k, "name": s["name"], "system": s["system"], "tested": s["tested"]} for k, s in SCHOOLS.items()]}
+    return {
+        "settings": raw,
+        "saved": [n for n in names if keychain.has(n)],
+        "updating": updater.running(),
+        "builtin": has_builtin(),
+        "schools": [
+            {"id": k, "name": s["name"], "system": s["system"], "tested": s["tested"]} for k, s in SCHOOLS.items()
+        ],
+    }
 
 
 def dashboard() -> dict:
@@ -113,29 +126,58 @@ def dashboard() -> dict:
         state = store.get(s, "meta", "current_state")
         if state:
             days = store.collection(s, "daily_snapshots")
-            students[s] = {"state": state, "status": store.get(s, "meta", "sync_status") or {"sources": {}},
-                           "classroom": store.get(s, "meta", "canvas" if profile["canvas"] else "classroom"), "calendar": store.get(s, "meta", "calendar"),
-                           "snapshots": [days[d] for d in sorted(days, reverse=True)[:SNAPSHOTS]],
-                           "assignments": [{"id": k, **v} for k, v in store.collection(s, "assignments").items()],
-                           "homework": homework.read(store, s)}
+            students[s] = {
+                "state": state,
+                "status": store.get(s, "meta", "sync_status") or {"sources": {}},
+                "classroom": store.get(s, "meta", "canvas" if profile["canvas"] else "classroom"),
+                "calendar": store.get(s, "meta", "calendar"),
+                "snapshots": [days[d] for d in sorted(days, reverse=True)[:SNAPSHOTS]],
+                "assignments": [{"id": k, **v} for k, v in store.collection(s, "assignments").items()],
+                "homework": homework.read(store, s),
+            }
 
     if shown:  # never fall through to the parents' side, even with no grades yet
-        return {"students": students, "mail": {"summaries": False, "status": {"sources": {}}, "messages": []},
-                "updating": updater.running(), "progress": None, "updates": settings().get("updates", "twice"),
-                "problems": [], "waiting": [], "alerts": alerts.current(store, kids, config, shown, alerts.clock()),
-                "checklist": {"guides": [], "done": [], "hidden": True},
-                "view": {"student": shown, "pin": view.has_pin()}}
+        return {
+            "students": students,
+            "mail": {"summaries": False, "status": {"sources": {}}, "messages": []},
+            "updating": updater.running(),
+            "progress": None,
+            "updates": settings().get("updates", "twice"),
+            "problems": [],
+            "waiting": [],
+            "alerts": alerts.current(store, kids, config, shown, alerts.clock()),
+            "checklist": {"guides": [], "done": [], "hidden": True},
+            "view": {"student": shown, "pin": view.has_pin()},
+        }
 
-    mail = {"summaries": config["summaries"], "status": store.get("parents", "meta", "sync_status") or {"sources": {}},
-            "messages": [{"id": k, **v} for k, v in store.collection("parents", "messages").items()] if config["summaries"] else []}
+    mail = {
+        "summaries": config["summaries"],
+        "status": store.get("parents", "meta", "sync_status") or {"sources": {}},
+        "messages": [{"id": k, **v} for k, v in store.collection("parents", "messages").items()]
+        if config["summaries"]
+        else [],
+    }
     plans = store.get("parents", "meta", "family_calendar")
     if config["family_calendar"] and plans:
         mail["family"] = plans["events"]
-    progress = store.get("parents", "meta", "summary_progress") if config["summarizer"] == "builtin" and updater.running() else None
-    return {"students": students, "mail": mail, "updating": updater.running(), "progress": progress, "updates": settings().get("updates", "twice"),
-            "problems": problems(store, kids, config), "waiting": waiting(store, kids), "alerts": alerts.current(store, kids, config, None, alerts.clock()),
-            "checklist": {"guides": checklist_guides(kids, config), "done": [], "hidden": False} | settings().get("checklist", {}),
-            "view": {"student": shown, "pin": view.has_pin()}}
+    progress = (
+        store.get("parents", "meta", "summary_progress")
+        if config["summarizer"] == "builtin" and updater.running()
+        else None
+    )
+    return {
+        "students": students,
+        "mail": mail,
+        "updating": updater.running(),
+        "progress": progress,
+        "updates": settings().get("updates", "twice"),
+        "problems": problems(store, kids, config),
+        "waiting": waiting(store, kids),
+        "alerts": alerts.current(store, kids, config, None, alerts.clock()),
+        "checklist": {"guides": checklist_guides(kids, config), "done": [], "hidden": False}
+        | settings().get("checklist", {}),
+        "view": {"student": shown, "pin": view.has_pin()},
+    }
 
 
 def problems(store, kids: dict, config: dict) -> list[dict]:
@@ -145,17 +187,30 @@ def problems(store, kids: dict, config: dict) -> list[dict]:
     for owner, sources in pipeline.uses(kids).items():
         for source, entry in ((store.get(owner, "meta", "sync_status") or {}).get("sources") or {}).items():
             if source in used and source in sources and entry.get("error") and NOT_CONNECTED not in entry["error"]:
-                found.setdefault(source, explain(source, entry["error"]) + (" The app will try again by itself." if runs.due(source, now) else ""))
+                found.setdefault(
+                    source,
+                    explain(source, entry["error"])
+                    + (" The app will try again by itself." if runs.due(source, now) else ""),
+                )
     # Whether a sign-in is saved can change after an update, so ask the storage instead of the last update.
-    missing = [] if keychain.has("skyward") else [p["name"] for k, p in kids.items() if p["portal"] == "skyward" and not keychain.has(f"skyward-{k}")]
-    return [{"source": s, "text": t} for s, t in found.items()] + [{"source": "skyward", "text": f"{name}’s {NOT_CONNECTED}"} for name in missing]
+    missing = (
+        []
+        if keychain.has("skyward")
+        else [p["name"] for k, p in kids.items() if p["portal"] == "skyward" and not keychain.has(f"skyward-{k}")]
+    )
+    return [{"source": s, "text": t} for s, t in found.items()] + [
+        {"source": "skyward", "text": f"{name}’s {NOT_CONNECTED}"} for name in missing
+    ]
 
 
 def waiting(store, kids: dict) -> list[dict]:
     """The kids with no grades yet, and what has to happen first."""
     first = {"skyward": "the first Skyward update", "powerschool": "the first PowerSchool emails arrive"}
-    return [{"id": k, "name": p["name"], "text": f"{p['name']}’s grades will appear after {first[p['portal']]}."}
-            for k, p in kids.items() if not store.get(k, "meta", "current_state")]
+    return [
+        {"id": k, "name": p["name"], "text": f"{p['name']}’s grades will appear after {first[p['portal']]}."}
+        for k, p in kids.items()
+        if not store.get(k, "meta", "current_state")
+    ]
 
 
 def checklist_guides(kids: dict, config: dict) -> list[dict]:
@@ -175,11 +230,15 @@ def connect(body: dict) -> dict:
     if kind == "gmail":
         address, password = household._email(_word(body, "address").lower()), "".join(_word(body, "password").split())
         if not re.fullmatch(r"[A-Za-z]{16}", password):  # most likely their normal password: don't send it anywhere
-            raise household.SetupError("That isn’t an app password. An app password is 16 letters that Google makes for you, not the password you sign in with")
+            raise household.SetupError(
+                "That isn’t an app password. An app password is 16 letters that Google makes for you, not the password you sign in with"
+            )
         try:
             gmail.Mailbox(address, password).close()
         except gmail.GmailRejected:
-            raise household.SetupError("Google didn’t accept that. Check the Gmail address, and that you made the app password in that same Google Account. If you changed your Google password since then, make a new app password") from None
+            raise household.SetupError(
+                "Google didn’t accept that. Check the Gmail address, and that you made the app password in that same Google Account. If you changed your Google password since then, make a new app password"
+            ) from None
         keychain.store("gmail", password)
     elif kind == "calendar":
         address = family.check(_word(body, "address", 1000))
@@ -192,7 +251,9 @@ def connect(body: dict) -> dict:
             raise household.SetupError("Choose which kid this link is for")
         for other, profile in kids.items():
             if other != student and keychain.has(f"canvas-{other}") and keychain.load(f"canvas-{other}") == address:
-                raise household.SetupError(f"This link is already used for {profile['name']}. Each kid needs the link from their own Canvas account")
+                raise household.SetupError(
+                    f"This link is already used for {profile['name']}. Each kid needs the link from their own Canvas account"
+                )
         canvas.work(canvas.fetch(address), datetime.now(CHICAGO).date())
         keychain.store(f"canvas-{student}", address)
     elif kind == "gemini":
@@ -214,7 +275,9 @@ def connect(body: dict) -> dict:
         try:
             skyward.check(saved, kids[student]["portalName"])
         except skyward.AuthFailed:
-            raise household.SetupError("Skyward did not accept that username and password. Check them on Skyward’s own site before trying again: too many wrong tries can lock the account") from None
+            raise household.SetupError(
+                "Skyward did not accept that username and password. Check them on Skyward’s own site before trying again: too many wrong tries can lock the account"
+            ) from None
         keychain.store(name, json.dumps(saved))
         guard.reset()
     else:
@@ -231,19 +294,32 @@ def _in_use(kind: str, student) -> bool:
         return False
     kids, config = household.load()
     kid = kids.get(student) or {}
-    return {"skyward": kid.get("portal") == "skyward", "canvas": bool(kid.get("canvas")), "calendar": config["family_calendar"]}.get(
-        kind, config["summaries"] and config["summarizer"] == kind.removesuffix("-ai"))
+    return {
+        "skyward": kid.get("portal") == "skyward",
+        "canvas": bool(kid.get("canvas")),
+        "calendar": config["family_calendar"],
+    }.get(kind, config["summaries"] and config["summarizer"] == kind.removesuffix("-ai"))
 
 
 def finish(body: dict) -> dict:
     raw = body.get("settings") or {}
-    raw = {k: v for k, v in (settings() or {}).items() if k in ("updates", "checklist", "alerts")} | raw  # kept if the page doesn't send them
+    raw = {
+        k: v for k, v in (settings() or {}).items() if k in ("updates", "checklist", "alerts")
+    } | raw  # kept if the page doesn't send them
     kids, config = household.build(raw)
     if config["summaries"] and config["summarizer"] == "builtin":
         builtin.check()
     gemini, own = (config["summaries"] and config["summarizer"] == choice for choice in ("gemini", "own"))
-    missing = [w for w, need, name in (("Gmail", True, "gmail"), ("Google Calendar", config["family_calendar"], "calendar"), ("Gemini", gemini, "gemini"), ("Your own AI", own, "own-ai"))
-               if need and not keychain.has(name)]
+    missing = [
+        w
+        for w, need, name in (
+            ("Gmail", True, "gmail"),
+            ("Google Calendar", config["family_calendar"], "calendar"),
+            ("Gemini", gemini, "gemini"),
+            ("Your own AI", own, "own-ai"),
+        )
+        if need and not keychain.has(name)
+    ]
     missing += [f"{p['name']}’s Canvas" for k, p in kids.items() if p["canvas"] and not keychain.has(f"canvas-{k}")]
     if missing:
         raise household.SetupError(f"Still to connect: {', '.join(missing)}")
@@ -270,7 +346,9 @@ def remove(body: dict) -> dict:
     try:
         keychain.delete_all()
     except keychain.SecretUnavailable:
-        raise household.SetupError("Some saved passwords could not be deleted, so the rest was left in place. Restart the computer, then try again") from None
+        raise household.SetupError(
+            "Some saved passwords could not be deleted, so the rest was left in place. Restart the computer, then try again"
+        ) from None
     autostart.forget()
     forget()
     shutil.rmtree(appdir.HOME / "data", ignore_errors=True)
@@ -283,9 +361,15 @@ def remove(body: dict) -> dict:
 
 def guide(body: dict) -> dict:
     kids, config = household.build(body.get("settings") or {})
-    return {"guides": checklist_guides(kids, config),
-            "skyward": [{"id": k, "name": p["name"]} for k, p in kids.items() if p["portal"] == "skyward"],
-            "canvas": [{"id": k, "name": p["name"], "index": i} for i, (k, p) in enumerate(kids.items()) if p["upcoming"] == "canvas"]}
+    return {
+        "guides": checklist_guides(kids, config),
+        "skyward": [{"id": k, "name": p["name"]} for k, p in kids.items() if p["portal"] == "skyward"],
+        "canvas": [
+            {"id": k, "name": p["name"], "index": i}
+            for i, (k, p) in enumerate(kids.items())
+            if p["upcoming"] == "canvas"
+        ],
+    }
 
 
 def update(body: dict) -> dict:
@@ -304,7 +388,11 @@ def choose_updates(body: dict) -> dict:
 def checklist(body: dict) -> dict:
     """Which school emails the family has turned on, and whether they've put the list away."""
     done, hidden = body.get("done"), body.get("hidden")
-    if not isinstance(done, list) or not all(isinstance(d, str) and d in guides.GUIDES for d in done) or not isinstance(hidden, bool):
+    if (
+        not isinstance(done, list)
+        or not all(isinstance(d, str) and d in guides.GUIDES for d in done)
+        or not isinstance(hidden, bool)
+    ):
         raise household.SetupError("Something went wrong. Please try again")
     household.load()
     household.save(settings() | {"checklist": {"done": done, "hidden": hidden}})
@@ -406,12 +494,48 @@ def save_pin(body: dict) -> dict:
     return {"ok": True}
 
 
-GETS = {"/api/ping": lambda: {"app": NAME, "version": appdir.VERSION}, "/api/setup": setup_state, "/api/data": dashboard, "/api/hardware": lambda: hardware.check()}
-POSTS = {"/api/connect": connect, "/api/finish": finish, "/api/remove": remove, "/api/guide": guide, "/api/update": update, "/api/updates": choose_updates, "/api/checklist": checklist, "/api/quit": leave,
-         "/api/homework": hw_mark, "/api/homework/add": hw_add, "/api/homework/remove": hw_remove, "/api/view": show_view, "/api/pin": save_pin, "/api/alerts": answer_alert}
+GETS = {
+    "/api/ping": lambda: {"app": NAME, "version": appdir.VERSION},
+    "/api/setup": setup_state,
+    "/api/data": dashboard,
+    "/api/hardware": lambda: hardware.check(),
+}
+POSTS = {
+    "/api/connect": connect,
+    "/api/finish": finish,
+    "/api/remove": remove,
+    "/api/guide": guide,
+    "/api/update": update,
+    "/api/updates": choose_updates,
+    "/api/checklist": checklist,
+    "/api/quit": leave,
+    "/api/homework": hw_mark,
+    "/api/homework/add": hw_add,
+    "/api/homework/remove": hw_remove,
+    "/api/view": show_view,
+    "/api/pin": save_pin,
+    "/api/alerts": answer_alert,
+}
 STUDENT_GETS = {"/api/ping", "/api/setup", "/api/data"}
-STUDENT_POSTS = {"/api/homework", "/api/homework/add", "/api/homework/remove", "/api/alerts", "/api/view", "/api/update", "/api/quit"}
-OURS = (household.SetupError, gmail.GmailError, family.CalendarError, canvas.CanvasError, runner.ModelUnavailable, skyward.SkywardError, keychain.SecretUnavailable, skyward.parse.FormatChanged)
+STUDENT_POSTS = {
+    "/api/homework",
+    "/api/homework/add",
+    "/api/homework/remove",
+    "/api/alerts",
+    "/api/view",
+    "/api/update",
+    "/api/quit",
+}
+OURS = (
+    household.SetupError,
+    gmail.GmailError,
+    family.CalendarError,
+    canvas.CanvasError,
+    runner.ModelUnavailable,
+    skyward.SkywardError,
+    keychain.SecretUnavailable,
+    skyward.parse.FormatChanged,
+)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -423,14 +547,26 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         origin = self.headers.get("Origin")
-        return self.headers.get("Host") in hosts and (origin is None or origin in {f"http://{h}" for h in hosts}) \
+        return (
+            self.headers.get("Host") in hosts
+            and (origin is None or origin in {f"http://{h}" for h in hosts})
             and self.headers.get("Sec-Fetch-Site", "none") in ("none", "same-origin")
+        )
 
     def _send(self, code: int, body: bytes, kind: str = "application/json") -> None:
         self.send_response(code)
-        for name, value in (("Content-Type", kind), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
-                            ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"),
-                            ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'")):
+        for name, value in (
+            ("Content-Type", kind),
+            ("Content-Length", str(len(body))),
+            ("Cache-Control", "no-store"),
+            ("X-Content-Type-Options", "nosniff"),
+            ("X-Frame-Options", "DENY"),
+            ("Referrer-Policy", "no-referrer"),
+            (
+                "Content-Security-Policy",
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'",
+            ),
+        ):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
@@ -460,7 +596,12 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, file.read_bytes(), TYPES.get(file.suffix, "application/octet-stream"))
 
     def do_POST(self):
-        if not self._allowed() or self.headers.get("Origin") is None or self.headers.get("Content-Type") != "application/json" or self.path not in POSTS:
+        if (
+            not self._allowed()
+            or self.headers.get("Origin") is None
+            or self.headers.get("Content-Type") != "application/json"
+            or self.path not in POSTS
+        ):
             return self._send(403, b"{}")
         if view.student() and self.path not in STUDENT_POSTS:
             return self._send(403, json.dumps({"error": "Open the parent view first."}).encode())
@@ -486,4 +627,5 @@ def make(port: int = PORT) -> ThreadingHTTPServer:
             """Like HTTPServer's, without looking up this computer's network name, which can take the Mac app 35 seconds."""
             socketserver.TCPServer.server_bind(self)
             self.server_name, self.server_port = self.server_address[:2]
+
     return Server(("127.0.0.1", port), Handler)

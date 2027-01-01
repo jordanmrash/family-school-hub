@@ -2,13 +2,15 @@
 
 Only the date, time and title of each event are kept: no descriptions, places or guests.
 """
+
 import re
 import urllib.request
 from datetime import date, datetime, timedelta
 
 import icalendar
-import keychain
 import recurring_ical_events
+
+import keychain
 from runstate import CHICAGO
 
 DAYS = 28
@@ -22,7 +24,9 @@ class CalendarError(RuntimeError):
 def check(address: str) -> str:
     address = address.strip()
     if not _ADDRESS.fullmatch(address):
-        raise CalendarError("That isn’t a Google Calendar iCal address. It starts with https://calendar.google.com/calendar/ical/ and ends with basic.ics")
+        raise CalendarError(
+            "That isn’t a Google Calendar iCal address. It starts with https://calendar.google.com/calendar/ical/ and ends with basic.ics"
+        )
     return address
 
 
@@ -45,8 +49,15 @@ def events(text: str, today: date) -> list[dict]:
             start, end = (m.astimezone(CHICAGO) if m.tzinfo else m.replace(tzinfo=CHICAGO) for m in (start, end))
         first = start.date() if timed else start
         last = (end - timedelta(seconds=1)).date() if timed else end - timedelta(days=1)
-        out.append({"date": first.isoformat(), "end": last.isoformat() if last > first else None,
-                    "time": _clock(start) if timed else None, "title": str(item.get("SUMMARY") or "Busy").strip()[:150], "_at": start.timestamp() if timed else 0})
+        out.append(
+            {
+                "date": first.isoformat(),
+                "end": last.isoformat() if last > first else None,
+                "time": _clock(start) if timed else None,
+                "title": str(item.get("SUMMARY") or "Busy").strip()[:150],
+                "_at": start.timestamp() if timed else 0,
+            }
+        )
     out.sort(key=lambda e: (e["date"], e["_at"]))
     return [{k: v for k, v in e.items() if k != "_at"} for e in out]
 
@@ -56,7 +67,9 @@ def fetch(address: str) -> str:
         with urllib.request.urlopen(check(address), timeout=60) as response:
             return response.read().decode("utf-8", "replace")
     except OSError:
-        raise CalendarError("Google Calendar could not be read. Check that the private address is still current") from None
+        raise CalendarError(
+            "Google Calendar could not be read. Check that the private address is still current"
+        ) from None
 
 
 def read(today: date) -> list[dict]:

@@ -2,6 +2,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+
 from runstate import RunState, last_target
 
 CHI = ZoneInfo("America/Chicago")
@@ -55,8 +56,12 @@ TWICE = ["08:00", "18:00"]
 
 
 def test_target_is_the_latest_of_several_times():
-    for now, target in (("2026-12-14T07:59", "2026-12-13T18:00"), ("2026-12-14T08:00", "2026-12-14T08:00"),
-                        ("2026-12-14T17:59", "2026-12-14T08:00"), ("2026-12-14T23:00", "2026-12-14T18:00")):
+    for now, target in (
+        ("2026-12-14T07:59", "2026-12-13T18:00"),
+        ("2026-12-14T08:00", "2026-12-14T08:00"),
+        ("2026-12-14T17:59", "2026-12-14T08:00"),
+        ("2026-12-14T23:00", "2026-12-14T18:00"),
+    ):
         assert last_target(at(now), TWICE) == at(target)
         assert last_target(at(now), TWICE[::-1]) == at(target)
 

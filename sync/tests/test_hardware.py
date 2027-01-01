@@ -1,4 +1,5 @@
 """Which AI, if any, suits a computer. The computers here are invented."""
+
 import json
 import sys
 import threading
@@ -15,17 +16,60 @@ from tests.test_summaries import mail
 
 
 def mac(memory, **more):
-    return Computer(**({"system": "mac", "chip": "Apple M3", "memory": memory, "apple": True, "graphics": "", "video": 0, "disk": 200, "version": 15} | more))
+    return Computer(
+        **(
+            {
+                "system": "mac",
+                "chip": "Apple M3",
+                "memory": memory,
+                "apple": True,
+                "graphics": "",
+                "video": 0,
+                "disk": 200,
+                "version": 15,
+            }
+            | more
+        )
+    )
 
 
 def pc(memory, video, graphics="NVIDIA GeForce RTX 4060", **more):
-    return Computer(**({"system": "windows", "chip": "Intel", "memory": memory, "apple": False, "graphics": graphics, "video": video, "disk": 200, "version": 22631} | more))
+    return Computer(
+        **(
+            {
+                "system": "windows",
+                "chip": "Intel",
+                "memory": memory,
+                "apple": False,
+                "graphics": graphics,
+                "video": video,
+                "disk": 200,
+                "version": 22631,
+            }
+            | more
+        )
+    )
 
 
-@pytest.mark.parametrize("computer,model", [
-    (mac(8), None), (mac(16), "gemma4:e4b-it-qat"), (mac(18), "gemma4:e4b-it-qat"), (mac(24), "gemma4:12b-it-qat"), (mac(36), "gemma4:12b-it-qat"), (mac(48), "gemma4:26b-a4b-it-qat"),
-    (pc(16, 8), "gemma4:e4b-it-qat"), (pc(32, 12), "gemma4:12b-it-qat"), (pc(64, 24), "gemma4:26b-a4b-it-qat"), (pc(16, 8, "AMD Radeon RX 7600"), "gemma4:e4b-it-qat"),
-    (pc(32, 4), None), (pc(64, 0, ""), None), (pc(8, 8), None), (mac(64, apple=False, chip="Intel Core i9"), None)])
+@pytest.mark.parametrize(
+    "computer,model",
+    [
+        (mac(8), None),
+        (mac(16), "gemma4:e4b-it-qat"),
+        (mac(18), "gemma4:e4b-it-qat"),
+        (mac(24), "gemma4:12b-it-qat"),
+        (mac(36), "gemma4:12b-it-qat"),
+        (mac(48), "gemma4:26b-a4b-it-qat"),
+        (pc(16, 8), "gemma4:e4b-it-qat"),
+        (pc(32, 12), "gemma4:12b-it-qat"),
+        (pc(64, 24), "gemma4:26b-a4b-it-qat"),
+        (pc(16, 8, "AMD Radeon RX 7600"), "gemma4:e4b-it-qat"),
+        (pc(32, 4), None),
+        (pc(64, 0, ""), None),
+        (pc(8, 8), None),
+        (mac(64, apple=False, chip="Intel Core i9"), None),
+    ],
+)
 def test_each_computer_gets_one_suggestion_or_none(computer, model):
     got = hardware.suggest(computer)
     assert (got["model"], got["fits"]) == (model, model is not None) and got["reason"]
@@ -44,7 +88,12 @@ def test_a_smaller_model_is_not_blocked_by_a_bigger_ones_disk_space():
 
 def test_this_computer_can_be_read():
     found = hardware.inspect()
-    assert found.system == ("windows" if sys.platform == "win32" else "mac") and found.memory >= 2 and found.disk >= 0 and found.version > 0
+    assert (
+        found.system == ("windows" if sys.platform == "win32" else "mac")
+        and found.memory >= 2
+        and found.disk >= 0
+        and found.version > 0
+    )
 
 
 def test_a_part_that_cannot_be_read_does_not_stop_the_check(monkeypatch):
@@ -77,6 +126,7 @@ def programs(monkeypatch, tmp_path):
 
                     def log_message(self, *a):
                         pass
+
                 httpd = HTTPServer(("127.0.0.1", 0), Page)
                 threading.Thread(target=httpd.serve_forever, args=(0.02,), daemon=True).start()
                 started.append(httpd)
@@ -85,6 +135,7 @@ def programs(monkeypatch, tmp_path):
         monkeypatch.setattr(hardware, "PROGRAMS", tuple(table))
         monkeypatch.setattr(hardware, "_installed", lambda name, folder: name in folders)
         return {p["name"]: p for p in hardware.programs()}
+
     yield start
     for httpd in started:
         httpd.shutdown()
@@ -99,8 +150,12 @@ HEALTHY = {"/health": (200, {"status": "healthy", "engine_pool": {}})}
 
 
 def test_running_programs_and_their_usable_models_are_found(programs):
-    found = programs(Ollama=models("small", "big:cloud", "big:120b-cloud"), LMStudio=models("gemma", "text-embedding-nomic"))
-    assert found["Ollama"]["models"] == ["small"] and found["LM Studio"]["models"] == ["gemma"]  # nothing that runs in the cloud, or can't write
+    found = programs(
+        Ollama=models("small", "big:cloud", "big:120b-cloud"), LMStudio=models("gemma", "text-embedding-nomic")
+    )
+    assert found["Ollama"]["models"] == ["small"] and found["LM Studio"]["models"] == [
+        "gemma"
+    ]  # nothing that runs in the cloud, or can't write
     assert found["LM Studio"]["running"] and not found["LM Studio"]["locked"] and "oMLX" not in found
 
 
@@ -110,16 +165,35 @@ def test_a_program_that_wants_a_key_is_found(programs):
 
 
 def test_other_programs_are_recognized(programs):
-    found = programs(Jan={"/v1/models": (200, {"data": [{"id": "home", "owned_by": "llama.cpp"}, {"id": "gpt-x", "owned_by": "remote"}]})},
-                     Lemonade={"/v1/models": (200, {"data": [{"id": "home", "recipe": "llamacpp"}, {"id": "fireworks.kimi", "recipe": "cloud"}]})},
-                     llamacpp={"/v1/models": (200, {"data": [{"id": "home", "owned_by": "llamacpp"}]})},
-                     Unsloth={"/api/health": (200, {"service": "Unsloth UI Backend"}), "/v1/models": (401, {})})
-    assert {n: p["models"] for n, p in found.items()} == {"Jan": ["home"], "Lemonade": ["home"], "llama.cpp": ["home"], "Unsloth": []}
+    found = programs(
+        Jan={
+            "/v1/models": (
+                200,
+                {"data": [{"id": "home", "owned_by": "llama.cpp"}, {"id": "gpt-x", "owned_by": "remote"}]},
+            )
+        },
+        Lemonade={
+            "/v1/models": (
+                200,
+                {"data": [{"id": "home", "recipe": "llamacpp"}, {"id": "fireworks.kimi", "recipe": "cloud"}]},
+            )
+        },
+        llamacpp={"/v1/models": (200, {"data": [{"id": "home", "owned_by": "llamacpp"}]})},
+        Unsloth={"/api/health": (200, {"service": "Unsloth UI Backend"}), "/v1/models": (401, {})},
+    )
+    assert {n: p["models"] for n, p in found.items()} == {
+        "Jan": ["home"],
+        "Lemonade": ["home"],
+        "llama.cpp": ["home"],
+        "Unsloth": [],
+    }
     assert found["Unsloth"]["locked"]
 
 
 def test_unrelated_programs_on_shared_ports_are_ignored(programs):
-    assert programs(llamacpp=models("x"), Unsloth={"/v1/models": (403, {})}) == {}  # 8080 and 8888 are popular, 8888 with Jupyter
+    assert (
+        programs(llamacpp=models("x"), Unsloth={"/v1/models": (403, {})}) == {}
+    )  # 8080 and 8888 are popular, 8888 with Jupyter
 
 
 def test_another_program_on_the_same_port_is_not_mistaken_for_omlx(programs):

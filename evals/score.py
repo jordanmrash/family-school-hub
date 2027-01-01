@@ -4,6 +4,7 @@
 
 Needs the model and engine in vendor/ (package/fetch-vendor.sh gets them). Takes several minutes.
 """
+
 import argparse
 import json
 import os
@@ -55,7 +56,9 @@ def judge(mail: dict, topic: str, reply: dict | None) -> dict:
     if reply is None:
         reply = {"student": None, "summary": "", "action": None, "due": "none", "events": []}
     dates = {e["date"] for e in reply["events"]}
-    said = json.dumps([reply["summary"], reply["action"], [e["title"] for e in reply["events"]]], ensure_ascii=False).lower()
+    said = json.dumps(
+        [reply["summary"], reply["action"], [e["title"] for e in reply["events"]]], ensure_ascii=False
+    ).lower()
     clean = not any(re.search(rf"\b{re.escape(word)}", said) for word in expect["never_say"])
     true_dates = {*expect["events"], *expect["also_true"], expect["due"], None}
     if expect["never_say"]:
@@ -106,21 +109,49 @@ def main() -> None:
             data = json.loads(path.read_text(encoding="utf-8"))
             kids = data["students"]
             schools = {kid: {"name": k["name"], "domain": k["domain"]} for kid, k in kids.items()}
-            ai = runner.Ai(engine.key, runner.prompt(data["parents"], kids, runner.OWN_RULES), runner.schema(kids),
-                           engine.url, 0, ("builtin",), True, None, schools, 600)
+            ai = runner.Ai(
+                engine.key,
+                runner.prompt(data["parents"], kids, runner.OWN_RULES),
+                runner.schema(kids),
+                engine.url,
+                0,
+                ("builtin",),
+                True,
+                None,
+                schools,
+                600,
+            )
             for mail in data["emails"]:
                 start = time.monotonic()
                 reply, problem = summarize(mail, ai)
                 marks = judge(mail, path.stem.split("-")[0], reply)
-                rows.append({"set": path.stem, "id": mail["id"], "seconds": round(time.monotonic() - start, 1),
-                             "marks": marks, "reply": reply, "problem": problem})
+                rows.append(
+                    {
+                        "set": path.stem,
+                        "id": mail["id"],
+                        "seconds": round(time.monotonic() - start, 1),
+                        "marks": marks,
+                        "reply": reply,
+                        "problem": problem,
+                    }
+                )
                 missed = ", ".join(name for name, right in marks.items() if not right)
-                print(f"{path.stem:<8} {mail['id']:<18} {rows[-1]['seconds']:>5}s  {'missed: ' + missed if missed else 'ok'}", flush=True)
+                print(
+                    f"{path.stem:<8} {mail['id']:<18} {rows[-1]['seconds']:>5}s  {'missed: ' + missed if missed else 'ok'}",
+                    flush=True,
+                )
         processor_only = engine.processor_only
     times = sorted(row["seconds"] for row in rows)
-    report = {"app": appdir.VERSION, "model": builtin.MODEL_FILE, "engine": builtin.ENGINE_VERSION, "processor_only": processor_only,
-              "seconds": {"middle": times[len(times) // 2], "slowest": times[-1]}, "totals": totals(rows),
-              "by_set": {name: totals([r for r in rows if r["set"] == name]) for name in sorted({r["set"] for r in rows})}, "rows": rows}
+    report = {
+        "app": appdir.VERSION,
+        "model": builtin.MODEL_FILE,
+        "engine": builtin.ENGINE_VERSION,
+        "processor_only": processor_only,
+        "seconds": {"middle": times[len(times) // 2], "slowest": times[-1]},
+        "totals": totals(rows),
+        "by_set": {name: totals([r for r in rows if r["set"] == name]) for name in sorted({r["set"] for r in rows})},
+        "rows": rows,
+    }
     args.out.write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print()
     for name, (right, of) in report["totals"].items():

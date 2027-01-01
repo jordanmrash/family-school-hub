@@ -1,4 +1,5 @@
 """Local run state, kept outside the repository."""
+
 import json
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -47,8 +48,11 @@ def last_target(now: datetime, run_at: list[str]) -> datetime:
     if not run_at:
         return now
     local = now.astimezone(CHICAGO)
-    times = [datetime.combine(local.date() - timedelta(days=back), time.fromisoformat(at), CHICAGO)
-             for back in (0, 1) for at in run_at]
+    times = [
+        datetime.combine(local.date() - timedelta(days=back), time.fromisoformat(at), CHICAGO)
+        for back in (0, 1)
+        for at in run_at
+    ]
     return max(t for t in times if t <= local)
 
 

@@ -1,4 +1,5 @@
 """Where this app keeps its things. One place, so nothing can overlap with another program."""
+
 import os
 import sys
 from pathlib import Path
@@ -11,7 +12,7 @@ BASE = Path(os.environ.get("LOCALAPPDATA", Path.home())) if WINDOWS else Path.ho
 HOME = Path(_TEST_HOME) if _TEST_HOME else BASE / NAME
 SECRETS = "family-school-hub-app" + ("-test" if _TEST_HOME else "")
 LABEL = "com.familyschoolhub.app"
-VERSION = "0.6.3"
+VERSION = "0.7.0"
 TESTING = bool(_TEST_HOME)  # a try-out copy never changes what starts at sign-in
 PACKAGED = hasattr(sys, "_MEIPASS")  # the desktop app, not the zip version or the source
 ROOT = Path(sys._MEIPASS) if PACKAGED else Path(__file__).resolve().parent.parent
@@ -48,7 +49,11 @@ def program(option: str) -> list[str]:
     if PACKAGED:
         return [sys.executable, option]
     folder = Path(__file__).resolve().parent
-    return [sys.executable, str(folder / "main.py")] if option == "--update" else [sys.executable, str(folder / "app.py"), option]
+    return (
+        [sys.executable, str(folder / "main.py")]
+        if option == "--update"
+        else [sys.executable, str(folder / "app.py"), option]
+    )
 
 
 def prepare() -> None:

@@ -3,11 +3,13 @@
 Only the title, class and due date of each assignment are kept. The link says when work is
 due, not whether it was turned in.
 """
+
 import re
 import urllib.request
 from datetime import date, datetime, timedelta
 
 import icalendar
+
 import keychain
 from runstate import CHICAGO
 
@@ -23,7 +25,9 @@ class CanvasError(RuntimeError):
 def check(address: str) -> str:
     address = address.strip()
     if not _ADDRESS.fullmatch(address):
-        raise CanvasError("That isn’t a District 97 Canvas calendar link. It starts with https://op97.instructure.com/feeds/calendars/ and ends with .ics")
+        raise CanvasError(
+            "That isn’t a District 97 Canvas calendar link. It starts with https://op97.instructure.com/feeds/calendars/ and ends with .ics"
+        )
     return address
 
 
@@ -44,7 +48,13 @@ def work(text: str, today: date) -> list[dict]:
         if today <= due <= today + timedelta(days=DAYS):
             title = str(item.get("SUMMARY") or "Assignment").strip()
             named = _NAMED.fullmatch(title)
-            out.append({"course": (named[2] if named else "Canvas")[:100], "title": (named[1] if named else title)[:200], "due": due.isoformat()})
+            out.append(
+                {
+                    "course": (named[2] if named else "Canvas")[:100],
+                    "title": (named[1] if named else title)[:200],
+                    "due": due.isoformat(),
+                }
+            )
     return sorted(out, key=lambda w: (w["due"], w["course"], w["title"]))
 
 

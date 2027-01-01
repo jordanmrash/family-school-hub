@@ -3,6 +3,7 @@
 Nothing found here is saved or sent anywhere, and nothing is installed. The suggestions are estimates from
 memory size, not speed tests. Model sizes are from ollama.com/library/gemma4 (December 2026).
 """
+
 import json
 import os
 import platform
@@ -19,11 +20,17 @@ from pathlib import Path
 from llm.runner import in_the_cloud
 
 # name, usual address, folder on Windows, and for a port other programs also use, a page and a word on it that prove which one this is
-PROGRAMS = (("Ollama", "http://localhost:11434", "Ollama", None), ("LM Studio", "http://localhost:1234", "LM Studio", None),
-            ("oMLX", "http://localhost:8000", "", ("/health", "engine_pool")), ("Jan", "http://localhost:1337", "Jan", None),
-            ("Lemonade", "http://localhost:13305", "", None), ("llama.cpp", "http://localhost:8080", "", ("/v1/models", "llamacpp")),
-            ("llama.cpp", "http://localhost:9931", "", ("/v1/models", "llamacpp")), ("Unsloth", "http://localhost:8888", "", ("/api/health", "Unsloth")))
-GB = 1024 ** 3
+PROGRAMS = (
+    ("Ollama", "http://localhost:11434", "Ollama", None),
+    ("LM Studio", "http://localhost:1234", "LM Studio", None),
+    ("oMLX", "http://localhost:8000", "", ("/health", "engine_pool")),
+    ("Jan", "http://localhost:1337", "Jan", None),
+    ("Lemonade", "http://localhost:13305", "", None),
+    ("llama.cpp", "http://localhost:8080", "", ("/v1/models", "llamacpp")),
+    ("llama.cpp", "http://localhost:9931", "", ("/v1/models", "llamacpp")),
+    ("Unsloth", "http://localhost:8888", "", ("/api/health", "Unsloth")),
+)
+GB = 1024**3
 SPARE = 10  # GB of disk to leave for Ollama itself and everything else
 # model, its size in GB, memory a Mac needs, graphics memory a Windows PC needs. Best first.
 MODELS = (("gemma4:26b-a4b-it-qat", 16, 48, 24), ("gemma4:12b-it-qat", 7.2, 24, 12), ("gemma4:e4b-it-qat", 6.1, 16, 8))
@@ -54,7 +61,11 @@ def _memory() -> int:
     import ctypes
 
     class Status(ctypes.Structure):
-        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in ("total", "free", "page", "page_free", "virtual", "virtual_free", "extended")]
+        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+            (n, ctypes.c_ulonglong)
+            for n in ("total", "free", "page", "page_free", "virtual", "virtual_free", "extended")
+        ]
+
     status = Status(length=ctypes.sizeof(Status))
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
         raise OSError("memory could not be read")
@@ -66,6 +77,7 @@ def _graphics() -> tuple[str, int]:
     if sys.platform != "win32":
         return "", 0
     import winreg
+
     best = ("", 0)
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _GRAPHICS_KEY) as cards:
         for i in range(winreg.QueryInfoKey(cards)[0]):
@@ -87,11 +99,17 @@ def inspect() -> Computer:
 
     def graphics():
         found.graphics, found.video = _graphics()
-    for read in (lambda: setattr(found, "memory", _memory()), graphics,
-                 lambda: setattr(found, "chip", platform.processor() if windows else _sysctl("machdep.cpu.brand_string")),
-                 lambda: setattr(found, "apple", not windows and _sysctl("hw.optional.arm64") == "1"),
-                 lambda: setattr(found, "disk", shutil.disk_usage(Path.home()).free // GB),
-                 lambda: setattr(found, "version", sys.getwindowsversion().build if windows else int(platform.mac_ver()[0].split(".")[0]))):
+
+    for read in (
+        lambda: setattr(found, "memory", _memory()),
+        graphics,
+        lambda: setattr(found, "chip", platform.processor() if windows else _sysctl("machdep.cpu.brand_string")),
+        lambda: setattr(found, "apple", not windows and _sysctl("hw.optional.arm64") == "1"),
+        lambda: setattr(found, "disk", shutil.disk_usage(Path.home()).free // GB),
+        lambda: setattr(
+            found, "version", sys.getwindowsversion().build if windows else int(platform.mac_ver()[0].split(".")[0])
+        ),
+    ):
         try:
             read()
         except Exception:  # anything that can't be read stays at zero, which never earns a suggestion
@@ -116,7 +134,11 @@ def _look(program: tuple) -> dict | None:
     try:
         if sign and sign[1] not in json.dumps(_get(url + sign[0])):
             raise ValueError("a different program uses this port")
-        found["models"] = [str(m["id"]) for m in _get(f"{url}/v1/models").get("data") or [] if not in_the_cloud(m) and "embed" not in str(m["id"]).lower()][:30]
+        found["models"] = [
+            str(m["id"])
+            for m in _get(f"{url}/v1/models").get("data") or []
+            if not in_the_cloud(m) and "embed" not in str(m["id"]).lower()
+        ][:30]
         return found
     except urllib.error.HTTPError as error:
         if error.code in (401, 403) and not (sign and sign[0] in error.url):
@@ -133,16 +155,29 @@ def programs() -> list[dict]:
 
 
 def _describe(c: Computer) -> str:
-    parts = [c.chip if c.system == "mac" else c.graphics or "no NVIDIA or AMD graphics card found", f"{c.memory} GB of memory" if c.memory else "",
-             f"{c.video} GB of graphics memory" if c.video else "", f"{c.disk} GB of free disk space"]
+    parts = [
+        c.chip if c.system == "mac" else c.graphics or "no NVIDIA or AMD graphics card found",
+        f"{c.memory} GB of memory" if c.memory else "",
+        f"{c.video} GB of graphics memory" if c.video else "",
+        f"{c.disk} GB of free disk space",
+    ]
     return ", ".join(p for p in parts if p)
 
 
 def suggest(c: Computer, have: list[str] | None = None) -> dict:
     """One model that should suit this computer, or a plain reason why none does."""
+
     def answer(reason, model=None, size=None):
-        return {"computer": _describe(c), "fits": model is not None, "model": model, "size": size, "reason": reason,
-                "running": have is not None, "ready": model is not None and model in (have or [])}
+        return {
+            "computer": _describe(c),
+            "fits": model is not None,
+            "model": model,
+            "size": size,
+            "reason": reason,
+            "running": have is not None,
+            "ready": model is not None and model in (have or []),
+        }
+
     oldest, name = OLDEST[c.system]
     if not c.memory or not c.version:
         return answer("The app couldn’t read enough about this computer to suggest a setup.")
@@ -152,14 +187,25 @@ def suggest(c: Computer, have: list[str] | None = None) -> dict:
         return answer("This Mac has an Intel chip, so AI would run very slowly on it.")
     if c.system == "windows" and c.memory < MIN_PC_MEMORY:
         return answer(f"AI works best here with at least {MIN_PC_MEMORY} GB of memory.")
-    room = [(m, size) for m, size, shared, video in MODELS if (c.memory >= shared if c.system == "mac" else c.video >= video)]
+    room = [
+        (m, size)
+        for m, size, shared, video in MODELS
+        if (c.memory >= shared if c.system == "mac" else c.video >= video)
+    ]
     if not room:
-        return answer("AI works best on a Mac with at least 16 GB of memory." if c.system == "mac" else
-                      "AI works best on a PC with an NVIDIA or AMD graphics card that has at least 8 GB of its own memory. Without one, it would run very slowly.")
+        return answer(
+            "AI works best on a Mac with at least 16 GB of memory."
+            if c.system == "mac"
+            else "AI works best on a PC with an NVIDIA or AMD graphics card that has at least 8 GB of its own memory. Without one, it would run very slowly."
+        )
     for model, size in room:
         if model in (have or []) or c.disk >= size + SPARE:
-            return answer("This is an estimate from the computer’s memory. It hasn’t been tested for speed.", model, size)
-    return answer(f"There isn’t enough free disk space. Free up about {round(room[-1][1] + SPARE - c.disk + 0.5)} GB, then check again.")
+            return answer(
+                "This is an estimate from the computer’s memory. It hasn’t been tested for speed.", model, size
+            )
+    return answer(
+        f"There isn’t enough free disk space. Free up about {round(room[-1][1] + SPARE - c.disk + 0.5)} GB, then check again."
+    )
 
 
 def check() -> dict:

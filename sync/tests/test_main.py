@@ -18,6 +18,7 @@ def test_day_is_not_done_if_the_final_save_fails(state, monkeypatch):
     class Broken(FakeStore):
         def write(self, *args):
             raise ConnectionError
+
     monkeypatch.setitem(main.SOURCES, "gmail", lambda *a: None)
     with pytest.raises(ConnectionError):
         main.sync(Broken(), ["gmail"], NAMES, {}, NOW, state)
@@ -27,6 +28,7 @@ def test_day_is_not_done_if_the_final_save_fails(state, monkeypatch):
 def test_one_failed_source_does_not_stop_the_other(state, monkeypatch):
     def boom(*args):
         raise ValueError("private text")
+
     monkeypatch.setitem(main.SOURCES, "gmail", boom)
     monkeypatch.setitem(main.SOURCES, "skyward", lambda *a: None)
     results = main.sync(FakeStore(), ["gmail", "skyward"], NAMES, {}, NOW, state)

@@ -3,6 +3,7 @@
 On a Mac this uses Apple's own tool, so Python updates never trigger Keychain dialogs. Values are
 base64-encoded because `security` prints values containing newlines as hex. Nothing here prints a secret.
 """
+
 import base64
 import re
 import subprocess
@@ -32,7 +33,11 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
 
     class Blob(ctypes.Structure):
         _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_char))]
-    source, out = Blob(len(data), ctypes.cast(ctypes.create_string_buffer(data, len(data)), ctypes.POINTER(ctypes.c_char))), Blob()
+
+    source, out = (
+        Blob(len(data), ctypes.cast(ctypes.create_string_buffer(data, len(data)), ctypes.POINTER(ctypes.c_char))),
+        Blob(),
+    )
     call = ctypes.windll.crypt32.CryptProtectData if protect else ctypes.windll.crypt32.CryptUnprotectData
     if not call(ctypes.byref(source), None, None, None, None, 1, ctypes.byref(out)):
         raise SecretUnavailable("Windows could not protect or open a saved password")
@@ -65,8 +70,12 @@ def load(name: str) -> str:
             raise SecretUnavailable(f"{name!r} is not saved on this computer")
         return _dpapi(path.read_bytes(), False).decode()
     try:
-        result = subprocess.run([SECURITY, "find-generic-password", "-s", SERVICE, "-a", name, "-w"],
-                                capture_output=True, text=True, timeout=TIMEOUT)
+        result = subprocess.run(
+            [SECURITY, "find-generic-password", "-s", SERVICE, "-a", name, "-w"],
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT,
+        )
     except subprocess.TimeoutExpired:
         raise SecretUnavailable(f"Keychain did not answer for {name!r}") from None
     if result.returncode != 0:
@@ -86,7 +95,9 @@ def delete(name: str) -> None:
     if WINDOWS:
         path.unlink(missing_ok=True)
     else:
-        subprocess.run([SECURITY, "delete-generic-password", "-s", SERVICE, "-a", name], capture_output=True, timeout=TIMEOUT)
+        subprocess.run(
+            [SECURITY, "delete-generic-password", "-s", SERVICE, "-a", name], capture_output=True, timeout=TIMEOUT
+        )
 
 
 def delete_all() -> None:
@@ -99,7 +110,9 @@ def delete_all() -> None:
     # Mac: run security delete-generic-password repeatedly until exit code 44 (no such item)
     for _ in range(1001):  # one extra call to see if we got them all
         try:
-            result = subprocess.run([SECURITY, "delete-generic-password", "-s", SERVICE], capture_output=True, timeout=TIMEOUT)
+            result = subprocess.run(
+                [SECURITY, "delete-generic-password", "-s", SERVICE], capture_output=True, timeout=TIMEOUT
+            )
         except subprocess.TimeoutExpired:
             raise SecretUnavailable("Keychain did not answer") from None
         if result.returncode == NO_SUCH_ITEM:

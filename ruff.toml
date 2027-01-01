@@ -1,0 +1,18 @@
+# Style rules for the Python code. Run ./package/check-style.sh, or add --fix to tidy the code.
+line-length = 120
+target-version = "py312"
+src = ["sync"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+  "E501", # the formatter wraps code; what's left over is long text, which reads better whole
+  "E731", # short named lambdas are used on purpose
+  "E741", # "l" for a line of an email
+  "B905", # zip() here pairs lists that are meant to differ in length, or are built together
+]
+
+[lint.per-file-ignores]
+"sync/tests/*" = ["F811"]       # pytest fixtures are imported, then named again as arguments
+"sync/scripts/*" = ["E402"]     # these set the test folder before loading the app
+"package/dmg.py" = ["F821"]     # dmgbuild supplies "defines"

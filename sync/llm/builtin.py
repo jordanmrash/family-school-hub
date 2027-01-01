@@ -1,4 +1,5 @@
 """The built-in AI engine: starts llama-server on a free port, stops it when done."""
+
 import json
 import os
 import secrets
@@ -38,6 +39,7 @@ def _model_path() -> Path:
 def check():
     """Raise ModelUnavailable if the engine or model is missing or damaged."""
     from llm.runner import ModelUnavailable
+
     engine = _engine_path()
     model = _model_path()
 
@@ -62,36 +64,63 @@ def _windows_job(process) -> int:
     from ctypes import wintypes
 
     class Basic(ctypes.Structure):
-        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64), ("LimitFlags", wintypes.DWORD),
-                    ("MinimumWorkingSetSize", ctypes.c_size_t), ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
-                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD), ("SchedulingClass", wintypes.DWORD)]
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_int64),
+            ("PerJobUserTimeLimit", ctypes.c_int64),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
 
     class Extended(ctypes.Structure):
-        _fields_ = [("BasicLimitInformation", Basic), ("IoInfo", ctypes.c_uint64 * 6), ("ProcessMemoryLimit", ctypes.c_size_t),
-                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+        _fields_ = [
+            ("BasicLimitInformation", Basic),
+            ("IoInfo", ctypes.c_uint64 * 6),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
 
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.CreateJobObjectW.argtypes, kernel.CreateJobObjectW.restype = [ctypes.c_void_p, wintypes.LPCWSTR], wintypes.HANDLE
+    kernel.CreateJobObjectW.argtypes, kernel.CreateJobObjectW.restype = (
+        [ctypes.c_void_p, wintypes.LPCWSTR],
+        wintypes.HANDLE,
+    )
     kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     job, limits = kernel.CreateJobObjectW(None, None), Extended()
     limits.BasicLimitInformation.LimitFlags = 0x2000  # end the engine when the job closes
-    if not (job and kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
-            and kernel.AssignProcessToJobObject(job, int(process._handle))):
+    if not (
+        job
+        and kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+        and kernel.AssignProcessToJobObject(job, int(process._handle))
+    ):
         process.kill()
         raise OSError("the engine could not be tied to this program")
     return job
 
 
-def _start_engine(model_path: Path, engine_path: Path, port: int, key: str, processor_only: bool = False) -> subprocess.Popen:
+def _start_engine(
+    model_path: Path, engine_path: Path, port: int, key: str, processor_only: bool = False
+) -> subprocess.Popen:
     """Start llama-server with the given options. Returns the process."""
     options = [
         str(engine_path),
-        "--model", str(model_path),
-        "--host", "127.0.0.1",
-        "--port", str(port),
-        "--ctx-size", "8192",
-        "--parallel", "1",
+        "--model",
+        str(model_path),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--ctx-size",
+        "8192",
+        "--parallel",
+        "1",
         "--log-disable",
     ]
     if processor_only:
@@ -128,8 +157,8 @@ def _wait_for_health(port: int, process: subprocess.Popen | None = None, timeout
 
     Stops waiting at once if the process has ended.
     """
-    import urllib.request
     import urllib.error
+    import urllib.request
 
     url = f"http://127.0.0.1:{port}/health"
     start = time.time()
@@ -202,7 +231,9 @@ class Engine:
         if not self.processor_only:
             try:
                 self.process = _start_engine(model_path, engine_path, self.port, self.key, processor_only=False)
-                if _wait_for_health(self.port, self.process, timeout=180):  # slow disks need more than 30 seconds to read the model
+                if _wait_for_health(
+                    self.port, self.process, timeout=180
+                ):  # slow disks need more than 30 seconds to read the model
                     self.url = f"http://127.0.0.1:{self.port}/v1"
                     return self
                 else:
@@ -219,6 +250,7 @@ class Engine:
         if not _wait_for_health(self.port, self.process, timeout=180):
             self._stop()
             from llm.runner import ModelUnavailable
+
             raise ModelUnavailable("The built-in AI is missing or damaged. Please install the app again.")
 
         # Remember that processor works, for next time — only if graphics was tried and failed just now

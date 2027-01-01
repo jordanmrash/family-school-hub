@@ -1,4 +1,5 @@
 """Record the README's silent demo from an invented family: demo_video.py (needs a Mac, Google Chrome and a built website)."""
+
 import json
 import os
 import subprocess
@@ -9,8 +10,9 @@ from pathlib import Path
 
 os.environ["FAMILY_HUB_HOME"] = tempfile.mkdtemp(prefix="hub-video-")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import server
 from playwright.sync_api import sync_playwright
+
+import server
 
 SIZE = {"width": 1120, "height": 760}
 # The pointer and the captions are drawn only for the recording.
@@ -42,19 +44,25 @@ with sync_playwright() as p:
 
     def scroll(target):
         start = page.evaluate("scrollY")
-        for step in (.3, .7, 1):
+        for step in (0.3, 0.7, 1):
             page.evaluate("y => scrollTo({top: y, behavior: 'instant'})", start + (target - start) * step)
-            frame(.06)
+            frame(0.06)
 
     def click(where):
         box = where.bounding_box()
         goal, start = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2], list(at)
-        for step in (.35, .75, 1):
+        for step in (0.35, 0.75, 1):
             at[:] = [a + (b - a) * step for a, b in zip(start, goal)]
-            page.evaluate("([x, y]) => { const s = document.getElementById('demo-pointer').style; s.left = x + 'px'; s.top = y + 'px'; }", at)
-            frame(.06 if step < 1 else .4)
-        page.evaluate("([x, y]) => { const s = document.getElementById('demo-ring').style; s.left = x + 'px'; s.top = y + 'px'; s.display = 'block'; }", at)
-        frame(.2)
+            page.evaluate(
+                "([x, y]) => { const s = document.getElementById('demo-pointer').style; s.left = x + 'px'; s.top = y + 'px'; }",
+                at,
+            )
+            frame(0.06 if step < 1 else 0.4)
+        page.evaluate(
+            "([x, y]) => { const s = document.getElementById('demo-ring').style; s.left = x + 'px'; s.top = y + 'px'; s.display = 'block'; }",
+            at,
+        )
+        frame(0.2)
         page.evaluate("document.getElementById('demo-ring').style.display = 'none'")
         where.click()
         page.wait_for_timeout(700)
@@ -64,7 +72,11 @@ with sync_playwright() as p:
         click(page.get_by_role("navigation").get_by_role("button", name=tab))
         content()
 
-    content = lambda: scroll(page.evaluate("[...document.querySelectorAll('h1')].find(h => h.textContent.includes('Hub')).getBoundingClientRect().top + scrollY - 20"))
+    content = lambda: scroll(
+        page.evaluate(
+            "[...document.querySelectorAll('h1')].find(h => h.textContent.includes('Hub')).getBoundingClientRect().top + scrollY - 20"
+        )
+    )
     page.goto(f"http://127.0.0.1:{site.server_port}/")
     page.get_by_text("Course Snapshot").wait_for()
     page.get_by_role("button", name="Hide this").click()
@@ -91,4 +103,6 @@ with sync_playwright() as p:
 plan = folder / "frames.json"
 plan.write_text(json.dumps(frames))
 subprocess.run(["swift", str(Path(__file__).with_name("gif.swift")), str(plan), str(out)], check=True)
-print(f"{len(frames)} frames, {sum(f['seconds'] for f in frames):.0f} seconds, {out.stat().st_size / 1e6:.1f} MB; stills in {folder}")
+print(
+    f"{len(frames)} frames, {sum(f['seconds'] for f in frames):.0f} seconds, {out.stat().st_size / 1e6:.1f} MB; stills in {folder}"
+)

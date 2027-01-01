@@ -1,4 +1,5 @@
 """The Refresh button in the menu, and choosing when to update, in a real browser."""
+
 import re
 
 import pytest
@@ -58,6 +59,7 @@ def test_the_menu_counts_emails_while_they_are_summarized(hub, running):  # noqa
 def test_a_refresh_that_could_not_start_says_so(hub, monkeypatch):  # noqa: F811
     def broken(body):
         raise OSError("no")
+
     monkeypatch.setitem(server.POSTS, "/api/update", broken)
     refresh(hub.page).click()
     expect(hub.page.get_by_role("alert")).to_contain_text("Something went wrong")
@@ -72,7 +74,9 @@ def test_the_menu_fits_every_screen(hub, width):  # noqa: F811
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     expect(refresh(page)).to_be_in_viewport(ratio=1)
     expect(page.get_by_role("heading", name="Ava’s Hub")).to_be_visible()
-    assert page.evaluate("(() => { const h = document.querySelector('header h1'); return h.scrollWidth <= h.clientWidth + 1; })()"), "the name is cut off"
+    assert page.evaluate(
+        "(() => { const h = document.querySelector('header h1'); return h.scrollWidth <= h.clientWidth + 1; })()"
+    ), "the name is cut off"
     assert refresh(page).bounding_box()["height"] >= 36
     assert page.get_by_role("banner").bounding_box()["height"] <= 150
 

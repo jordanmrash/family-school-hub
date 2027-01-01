@@ -2,11 +2,12 @@
 
 Only the next four weeks are kept. Recurring-event rules are not expanded: these feeds list each date separately.
 """
+
 import re
-from collections import Counter
 import urllib.request
 import xml.etree.ElementTree as ElementTree
-from datetime import date, datetime, timedelta, timezone
+from collections import Counter
+from datetime import UTC, date, datetime, timedelta
 
 from runstate import CHICAGO
 
@@ -14,7 +15,9 @@ WEEKS = 4
 AGENT = "Mozilla/5.0 (Macintosh) family-school-hub"
 _CLOSED = re.compile(r"closed|no school|\bbreak\b|no classes|non-attendance|day off", re.I)
 _SCHEDULE = re.compile(r"late arrival|late start|early dismissal|half[- ]day|resume|e-learning|finals?\b|exam", re.I)
-_ACTIVITY = re.compile(r"\bclub\b|practice|rehearsal|intramural|mentoring|student council|yearbook|best buddies|\bcrew\b", re.I)
+_ACTIVITY = re.compile(
+    r"\bclub\b|practice|rehearsal|intramural|mentoring|student council|yearbook|best buddies|\bcrew\b", re.I
+)
 
 
 class FeedError(ValueError):
@@ -28,7 +31,15 @@ def fetch(url: str) -> str:
 
 
 def _kind(title: str) -> str:
-    return "closed" if _CLOSED.search(title) else "schedule" if _SCHEDULE.search(title) else "activity" if _ACTIVITY.search(title) else "event"
+    return (
+        "closed"
+        if _CLOSED.search(title)
+        else "schedule"
+        if _SCHEDULE.search(title)
+        else "activity"
+        if _ACTIVITY.search(title)
+        else "event"
+    )
 
 
 def _clock(hour: int, minute: int) -> str:
@@ -36,9 +47,15 @@ def _clock(hour: int, minute: int) -> str:
 
 
 def _event(day: date, end: date | None, clock: tuple | None, title: str, source: str) -> dict:
-    return {"date": day.isoformat(), "end": end.isoformat() if end and end > day else None,
-            "time": _clock(*clock) if clock else None, "title": title[:200], "kind": _kind(title), "source": source,
-            "_sort": (day, clock or (-1, 0))}
+    return {
+        "date": day.isoformat(),
+        "end": end.isoformat() if end and end > day else None,
+        "time": _clock(*clock) if clock else None,
+        "title": title[:200],
+        "kind": _kind(title),
+        "source": source,
+        "_sort": (day, clock or (-1, 0)),
+    }
 
 
 def _window(events: list, today: date) -> list:
@@ -51,7 +68,7 @@ def _when(name: str, value: str):
     if "VALUE=DATE" in name or re.fullmatch(r"\d{8}", value):
         return datetime.strptime(value[:8], "%Y%m%d").date(), None
     moment = datetime.strptime(value[:15], "%Y%m%dT%H%M%S")
-    moment = moment.replace(tzinfo=timezone.utc).astimezone(CHICAGO) if value.endswith("Z") else moment
+    moment = moment.replace(tzinfo=UTC).astimezone(CHICAGO) if value.endswith("Z") else moment
     return moment.date(), (moment.hour, moment.minute)
 
 
@@ -81,7 +98,9 @@ def parse_ics(text: str, today: date, source: str) -> list[dict]:
     return _window(events, today)
 
 
-_KEY_DATE = re.compile(r"\w{3} (\d{1,2})-(\d{1,2})(?: - \w{3} (\d{1,2})-(\d{1,2}))? (-All Day-|\d{1,2}(?::\d{2})?[ap]m) (.+)")
+_KEY_DATE = re.compile(
+    r"\w{3} (\d{1,2})-(\d{1,2})(?: - \w{3} (\d{1,2})-(\d{1,2}))? (-All Day-|\d{1,2}(?::\d{2})?[ap]m) (.+)"
+)
 
 
 def _dated(month: str, number: str, today: date) -> date:
@@ -108,7 +127,9 @@ def parse_tandem(xml: str, today: date, source: str) -> list[dict]:
             time = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?([ap])m", when)
             clock = (int(time[1]) % 12 + (12 if time[3] == "p" else 0), int(time[2] or 0))
         start = _dated(month, number, today)
-        events.append(_event(start, _dated(end_month, end_number, today) if end_month else None, clock, name.strip(), source))
+        events.append(
+            _event(start, _dated(end_month, end_number, today) if end_month else None, clock, name.strip(), source)
+        )
     if titles and not events:
         raise FeedError(f"{source} calendar layout was not recognized")
     return _window(events, today)

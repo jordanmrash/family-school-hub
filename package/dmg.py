@@ -4,7 +4,10 @@ import os
 here = defines["here"]
 app = "Family School Hub.app"
 help_file = "READ ME FIRST.txt"
-files = [(os.path.join(here, "release", app), app), (os.path.join(here, "package", "READ ME FIRST (Mac app).txt"), help_file)]
+files = [
+    (os.path.join(here, "release", app), app),
+    (os.path.join(here, "package", "READ ME FIRST (Mac app).txt"), help_file),
+]
 symlinks = {"Applications": "/Applications"}
 format = "ULFO"
 filesystem = "APFS"

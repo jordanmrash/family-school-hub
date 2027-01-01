@@ -1,4 +1,5 @@
 """Invented data; a pretend database."""
+
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -31,11 +32,16 @@ class FakeStore:
         self.docs |= {(student, name, k): v for k, v in docs.items()}
 
 
-MAILS = [Mail(PS, "Progress report for Alex R.", PROGRESS), Mail(PS, "Progress Report From School", SUMMARY),
-         Mail(PS, "Detailed attendance report for Alex R.", ATTENDANCE),
-         Mail("do.not.reply@oprfhs.org", "Today's Attendance Entries for ALEX B DOE", DAILY)]
-NAMES = {"ava": {"name": "J", "portal": "skyward", "portalName": "ALEX", "upcoming": "classroom"},
-         "ben": {"name": "S", "portal": "powerschool", "portalName": "Alex R.", "upcoming": "canvas"}}
+MAILS = [
+    Mail(PS, "Progress report for Alex R.", PROGRESS),
+    Mail(PS, "Progress Report From School", SUMMARY),
+    Mail(PS, "Detailed attendance report for Alex R.", ATTENDANCE),
+    Mail("do.not.reply@oprfhs.org", "Today's Attendance Entries for ALEX B DOE", DAILY),
+]
+NAMES = {
+    "ava": {"name": "J", "portal": "skyward", "portalName": "ALEX", "upcoming": "classroom"},
+    "ben": {"name": "S", "portal": "powerschool", "portalName": "Alex R.", "upcoming": "canvas"},
+}
 
 
 def test_newest_report_wins_regardless_of_order():
@@ -99,9 +105,9 @@ def test_no_powerschool_email_leaves_ben_alone():
 
 
 def test_saving_twice_adds_nothing():
-    store = FakeStore()
+    store, sizes = FakeStore(), []
     for _ in range(2):
         pipeline.save_skyward(store, "ava", BOOK, NOW)
         pipeline.save_mail(store, pipeline.read_mail(MAILS, NAMES), NOW)
-        size = size if _ else len(store.docs)
-    assert len(store.docs) == size
+        sizes.append(len(store.docs))
+    assert sizes[0] == sizes[1]

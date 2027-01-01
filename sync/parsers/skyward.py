@@ -1,4 +1,5 @@
 """Readers for Skyward Family Access gradebook pages. Anything unexpected raises FormatChanged."""
+
 import re
 from datetime import datetime
 
@@ -35,8 +36,14 @@ def parse_gradebook(html: str) -> dict:
         period = re.match(r"Period (\w+)", rows[1]) if len(rows) == 3 else None
         if not period:
             raise FormatChanged("Skyward class block is in an unknown layout")
-        courses[cid, section] = {"id": cid, "section": section, "course": rows[0], "period": period[1],
-                                 "teacher": rows[2], "grades": {}}
+        courses[cid, section] = {
+            "id": cid,
+            "section": section,
+            "course": rows[0],
+            "period": period[1],
+            "teacher": rows[2],
+            "grades": {},
+        }
     if not courses:
         raise FormatChanged("Skyward gradebook shows no classes")
     for link in page.select("a#showGradeInfo[data-lit]:not([data-subjid])"):  # subjid = skill score
@@ -47,8 +54,11 @@ def parse_gradebook(html: str) -> dict:
             courses[key]["grades"][link["data-lit"]] = _text(link)
     terms = [_text(th) for th in page.select("table[id^=grid_stuGradesGrid] th.sf_highlightYellow")]
     count = re.search(r"has (\d+) missing assignment", _text(page))
-    return {"courses": list(courses.values()), "current_terms": list(dict.fromkeys(terms)),
-            "missing_count": int(count[1]) if count else 0}
+    return {
+        "courses": list(courses.values()),
+        "current_terms": list(dict.fromkeys(terms)),
+        "missing_count": int(count[1]) if count else 0,
+    }
 
 
 def _assignment(row, category) -> dict:
@@ -59,12 +69,19 @@ def _assignment(row, category) -> dict:
         raise FormatChanged("Skyward assignment row is in an unknown layout")
     earned = None if points[1] == "*" else float(points[1])
     missing = cells[5].find("img") is not None
-    return {"id": link["data-aid"], "due": datetime.strptime(_text(cells[0]), "%m/%d/%y").date().isoformat(),
-            "title": _text(link), "category": category, "mark": _text(cells[2]) or None,
-            "percent": float(_text(cells[3])) if _text(cells[3]) else None,
-            "points": earned, "possible": float(points[2]), "counts": cells[6].find("img") is None,
-            "absent": _text(cells[7]) or None,
-            "status": "missing" if missing else "ungraded" if earned is None else "graded"}
+    return {
+        "id": link["data-aid"],
+        "due": datetime.strptime(_text(cells[0]), "%m/%d/%y").date().isoformat(),
+        "title": _text(link),
+        "category": category,
+        "mark": _text(cells[2]) or None,
+        "percent": float(_text(cells[3])) if _text(cells[3]) else None,
+        "points": earned,
+        "possible": float(points[2]),
+        "counts": cells[6].find("img") is None,
+        "absent": _text(cells[7]) or None,
+        "status": "missing" if missing else "ungraded" if earned is None else "graded",
+    }
 
 
 def parse_detail(html: str) -> dict:
@@ -88,14 +105,26 @@ def parse_detail(html: str) -> dict:
             values = [_text(c) for c in _cells(row)]
             weight = re.search(r"weighted at ([\d.]+)%", values[1])
             name = re.sub(r"\s*weighted at.*", "", values[1])
-            categories.append({"name": name, "weight": float(weight[1]) if weight else None,
-                               "percent": float(values[3]) if re.fullmatch(r"[\d.]+", values[3]) else None})
+            categories.append(
+                {
+                    "name": name,
+                    "weight": float(weight[1]) if weight else None,
+                    "percent": float(values[3]) if re.fullmatch(r"[\d.]+", values[3]) else None,
+                }
+            )
         elif row.select_one("a#showAssignmentInfo"):
             assignments.append(_assignment(row, categories[-1]["name"] if categories else None))
-    return {"id": cid, "section": section, "term": term[1], "grade": cells[0] or None,
-            "percent": None if scale else score, "score": score if scale else None,
-            "score_max": float(scale[1]) if scale else None,
-            "categories": categories, "assignments": assignments}
+    return {
+        "id": cid,
+        "section": section,
+        "term": term[1],
+        "grade": cells[0] or None,
+        "percent": None if scale else score,
+        "score": score if scale else None,
+        "score_max": float(scale[1]) if scale else None,
+        "categories": categories,
+        "assignments": assignments,
+    }
 
 
 def parse_missing(html: str) -> list[dict]:
@@ -109,7 +138,14 @@ def parse_missing(html: str) -> list[dict]:
         due = re.fullmatch(r"(\d\d/\d\d/\d{4}) \((\w+)\)", cells[0])
         if not due or len(cells) != 7:
             raise FormatChanged("Skyward missing-work row is in an unknown layout")
-        items[link["data-aid"]] = {"id": link["data-aid"], "due": iso_date(due[1]), "term": due[2], "title": cells[1],
-                                   "course": cells[2], "category": cells[4], "possible": float(cells[5]),
-                                   "absent": cells[6] or None}
+        items[link["data-aid"]] = {
+            "id": link["data-aid"],
+            "due": iso_date(due[1]),
+            "term": due[2],
+            "title": cells[1],
+            "course": cells[2],
+            "category": cells[4],
+            "possible": float(cells[5]),
+            "absent": cells[6] or None,
+        }
     return list(items.values())

@@ -1,4 +1,5 @@
 """Problems found by the code review of 2026-12-29."""
+
 import io
 import subprocess
 from datetime import datetime, timedelta
@@ -45,6 +46,7 @@ def test_a_broken_calendar_does_not_stop_the_other_kids(monkeypatch):
         if feeds == "bad":
             raise calendars.FeedError("The calendar could not be read")
         return [feeds]
+
     monkeypatch.setattr(calendars, "read", read)
     store = Store()
     with pytest.raises(calendars.FeedError):  # still reported
@@ -66,6 +68,7 @@ def test_remove_says_so_when_a_sign_in_could_not_be_deleted(site, monkeypatch): 
 
     def refuse():
         raise keychain.SecretUnavailable("exit 36")
+
     monkeypatch.setattr(keychain, "delete_all", refuse)
     code, text = site.call("/api/remove", {"confirm": "remove"})
     assert code == 400 and "could not be deleted" in str(text) and "exit 36" not in str(text)
@@ -81,6 +84,7 @@ def mac_tool(monkeypatch, codes):
         if code == "slow":
             raise subprocess.TimeoutExpired(args, 10)
         return subprocess.CompletedProcess(args, code)
+
     monkeypatch.setattr(keychain, "WINDOWS", False)
     monkeypatch.setattr(keychain.subprocess, "run", run)
     return calls
@@ -89,7 +93,9 @@ def mac_tool(monkeypatch, codes):
 def test_the_mac_deletes_until_nothing_of_this_app_is_left(monkeypatch):
     calls = mac_tool(monkeypatch, [0, 0, 0, 44])  # 44: no such item
     keychain.delete_all()
-    assert calls == [[keychain.SECURITY, "delete-generic-password", "-s", keychain.SERVICE]] * 4  # only ever this app's own
+    assert (
+        calls == [[keychain.SECURITY, "delete-generic-password", "-s", keychain.SERVICE]] * 4
+    )  # only ever this app's own
 
 
 @pytest.mark.parametrize("codes", [[36], [0, 51], ["slow"], [0] * 5000])
@@ -130,6 +136,7 @@ def classroom_days(monkeypatch, students, docs):
 
         def close(self):
             pass
+
     monkeypatch.setattr(main.gmail, "service", lambda config: Box())
     main.run_gmail(Store(docs), students, {"email_days": 7, "first_run_days": 30, "classroom_forwarders": []}, NOW)
     return next(q.split("d ")[0] for q in asked if "daily summary for" in q)
@@ -139,19 +146,29 @@ def test_classroom_emails_are_read_since_the_last_good_update(monkeypatch):
     kid = {"system": next(iter(main.gmail.SYSTEMS)), "upcoming": "classroom"}
     status = lambda days: {"sources": {"gmail": {"lastSuccess": (NOW - timedelta(days=days)).isoformat()}}}
     read = {"asOf": "2026-12-13", "items": [], "posts": []}
-    assert classroom_days(monkeypatch, {"ava": kid}, {("ava", "sync_status"): status(1), ("ava", "classroom"): read}) == "newer_than:7"
-    assert classroom_days(monkeypatch, {"ava": kid}, {("ava", "sync_status"): status(20), ("ava", "classroom"): read}) == "newer_than:22"
+    assert (
+        classroom_days(monkeypatch, {"ava": kid}, {("ava", "sync_status"): status(1), ("ava", "classroom"): read})
+        == "newer_than:7"
+    )
+    assert (
+        classroom_days(monkeypatch, {"ava": kid}, {("ava", "sync_status"): status(20), ("ava", "classroom"): read})
+        == "newer_than:22"
+    )
     # the first time, or while a kid's first summary hasn't come yet, look all the way back
     assert classroom_days(monkeypatch, {"ava": kid}, {}) == "newer_than:30"
     assert classroom_days(monkeypatch, {"ava": kid}, {("ava", "sync_status"): status(1)}) == "newer_than:30"
     # a kid whose work comes from somewhere else doesn't cause that
-    assert classroom_days(monkeypatch, {"ava": kid | {"upcoming": "canvas"}}, {("ava", "sync_status"): status(1)}) == "newer_than:7"
+    assert (
+        classroom_days(monkeypatch, {"ava": kid | {"upcoming": "canvas"}}, {("ava", "sync_status"): status(1)})
+        == "newer_than:7"
+    )
 
 
 # 9. Automatic updates keep going after a failed start
 def test_one_failed_start_does_not_end_automatic_updates(monkeypatch):
     class Done(BaseException):
         pass
+
     started, naps = [], []
 
     def start(*args):
@@ -163,6 +180,7 @@ def test_one_failed_start_does_not_end_automatic_updates(monkeypatch):
         naps.append(seconds)
         if len(naps) == 3:
             raise Done
+
     monkeypatch.setattr(server, "settings", lambda: {"students": []})
     monkeypatch.setattr(server.updater, "start", start)
     monkeypatch.setattr(app.time, "sleep", sleep)

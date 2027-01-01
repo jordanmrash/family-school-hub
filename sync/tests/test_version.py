@@ -1,4 +1,5 @@
 """Every file that states the version agrees, so nothing a visitor reads is out of date."""
+
 import json
 import re
 import tomllib
@@ -16,7 +17,12 @@ def _json(name: str) -> dict:
 def test_every_project_file_has_the_same_version():
     lock = _json("package-lock.json")
     python = tomllib.loads((ROOT / "sync" / "pyproject.toml").read_text(encoding="utf-8"))
-    assert {python["project"]["version"], _json("package.json")["version"], lock["version"], lock["packages"][""]["version"]} == {VERSION}
+    assert {
+        python["project"]["version"],
+        _json("package.json")["version"],
+        lock["version"],
+        lock["packages"][""]["version"],
+    } == {VERSION}
 
 
 def test_the_newest_version_listed_is_this_one():

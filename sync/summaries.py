@@ -1,4 +1,5 @@
 """Summaries of personally written school email, stored where only parents can read them."""
+
 import hashlib
 from datetime import datetime, timedelta
 from email.utils import parseaddr
@@ -10,7 +11,13 @@ from runstate import CHICAGO
 MAX_ATTEMPTS = 3
 VERSION = 2  # 2: dates for the calendar. Older summaries are redone once.
 REPLY_DAYS = 30
-FALLBACK = {"student": "both", "summary": "This email couldn’t be summarized. Please open it in Gmail.", "action": None, "due": None, "events": []}
+FALLBACK = {
+    "student": "both",
+    "summary": "This email couldn’t be summarized. Please open it in Gmail.",
+    "action": None,
+    "due": None,
+    "events": [],
+}
 
 
 def _current(entry: dict) -> bool:
@@ -41,16 +48,36 @@ def save(store, emails, ask, now, mailbox="") -> None:
                 reply = ask(mail, text)
             except BadReply as error:
                 if attempts < MAX_ATTEMPTS:
-                    store.write("internal", "ingest_log", {mail.id: {"status": "failed", "attempts": attempts, "hash": digest, "error": str(error)}})
+                    store.write(
+                        "internal",
+                        "ingest_log",
+                        {mail.id: {"status": "failed", "attempts": attempts, "hash": digest, "error": str(error)}},
+                    )
                     continue
                 reply = FALLBACK
             received = datetime.fromtimestamp(mail.received_ms / 1000, CHICAGO)
             name, address = parseaddr(mail.sender)
-            store.write("parents", "messages", {mail.id: reply | {
-                "from": name or address, "subject": mail.subject[:200], "received": received.isoformat(),
-                "threadId": mail.thread_id, "mailbox": mailbox, "replied": False}})
+            store.write(
+                "parents",
+                "messages",
+                {
+                    mail.id: reply
+                    | {
+                        "from": name or address,
+                        "subject": mail.subject[:200],
+                        "received": received.isoformat(),
+                        "threadId": mail.thread_id,
+                        "mailbox": mailbox,
+                        "replied": False,
+                    }
+                },
+            )
         seen.add(digest)
-        store.write("internal", "ingest_log", {mail.id: {"status": "done", "attempts": attempts, "hash": digest, "error": None, "version": VERSION}})
+        store.write(
+            "internal",
+            "ingest_log",
+            {mail.id: {"status": "done", "attempts": attempts, "hash": digest, "error": None, "version": VERSION}},
+        )
 
 
 def mark_replies(store, replied, now) -> None:
@@ -58,5 +85,10 @@ def mark_replies(store, replied, now) -> None:
     cutoff = now - timedelta(days=REPLY_DAYS)
     for key, message in store.collection("parents", "messages").items():
         received = datetime.fromisoformat(message["received"])
-        if message["action"] and not message["replied"] and received >= cutoff and replied(message["threadId"], received):
+        if (
+            message["action"]
+            and not message["replied"]
+            and received >= cutoff
+            and replied(message["threadId"], received)
+        ):
             store.write("parents", "messages", {key: message | {"replied": True}})

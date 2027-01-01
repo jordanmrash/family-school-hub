@@ -1,8 +1,9 @@
 """Family School Hub.
 
-  app.py            install or restart the app, then open it in the browser
-  app.py --serve    run in the background (started when you sign in to the computer)
+app.py            install or restart the app, then open it in the browser
+app.py --serve    run in the background (started when you sign in to the computer)
 """
+
 import json
 import logging
 import sys
@@ -39,8 +40,11 @@ def running(version: str | None = None) -> bool:
 
 def stop_old() -> None:
     if running():
-        request = urllib.request.Request(f"http://127.0.0.1:{server.PORT}/api/quit", b"{}",
-                                         {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{server.PORT}"})
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{server.PORT}/api/quit",
+            b"{}",
+            {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{server.PORT}"},
+        )
         try:
             urllib.request.urlopen(request, timeout=5).close()
         except OSError:
@@ -72,8 +76,11 @@ def keep_updated() -> None:
 
 def serve() -> None:
     appdir.prepare()
-    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s",
-                        handlers=[RotatingFileHandler(appdir.HOME / "server.log", maxBytes=200_000, backupCount=1, encoding="utf-8")])
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[RotatingFileHandler(appdir.HOME / "server.log", maxBytes=200_000, backupCount=1, encoding="utf-8")],
+    )
     web = server.make()
     threading.Thread(target=keep_updated, daemon=True).start()
     web.serve_forever()

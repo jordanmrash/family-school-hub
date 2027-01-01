@@ -1,4 +1,5 @@
 """The Homework tab, the student view and the parent PIN, in a real browser."""
+
 import re
 import threading
 import time
@@ -26,15 +27,85 @@ def day(n):
 @pytest.fixture
 def hub(home):  # noqa: F811
     household.save(FAMILY, home.home / "family.json")
-    course = {"courseId": "chem", "name": "CHEMISTRY", "teacher": "OKAFOR, LEE", "period": "1", "term": "Q2", "grade": "B", "percent": 80.0, "score": None, "scoreMax": None, "grades": {}, "categories": []}
+    course = {
+        "courseId": "chem",
+        "name": "CHEMISTRY",
+        "teacher": "OKAFOR, LEE",
+        "period": "1",
+        "term": "Q2",
+        "grade": "B",
+        "percent": 80.0,
+        "score": None,
+        "scoreMax": None,
+        "grades": {},
+        "categories": [],
+    }
     stamp = datetime.now(CHICAGO).isoformat()
     for kid, name in (("ava", "Ava"), ("ben", "Ben")):
-        Local().write(kid, "meta", {"sync_status": {"sources": {"skyward": {"lastAttempt": stamp, "lastSuccess": stamp, "error": None, "stale": False}}}})
-        Local().write(kid, "meta", {"current_state": {"lastUpdated": datetime.now(CHICAGO).isoformat(), "gradesAsOf": day(0), "courses": [course], "kpis": {"pastDue": 1, "ungraded": 0}, "weekAgo": None, "attendance": [],
-                                                      "profile": {"name": name, "school": "OPRFHS", "grade": 10, "source": "Skyward", "upcoming": "classroom"}},
-                                    "classroom": {"asOf": day(0), "posts": [], "items": [{"course": "Geometry", "title": "Circles problem set", "due": day(1), "firstSeen": day(-1), "missing": False}]}})
-    Local().write("ava", "assignments", {"sky-1": {"source": "skyward", "courseId": "chem", "course": "CHEMISTRY", "term": "Q2", "title": "Lab report", "date": day(-8), "category": None, "mark": None,
-                                                   "points": None, "possible": 10, "counts": True, "absent": None, "status": "past_due"}})
+        Local().write(
+            kid,
+            "meta",
+            {
+                "sync_status": {
+                    "sources": {"skyward": {"lastAttempt": stamp, "lastSuccess": stamp, "error": None, "stale": False}}
+                }
+            },
+        )
+        Local().write(
+            kid,
+            "meta",
+            {
+                "current_state": {
+                    "lastUpdated": datetime.now(CHICAGO).isoformat(),
+                    "gradesAsOf": day(0),
+                    "courses": [course],
+                    "kpis": {"pastDue": 1, "ungraded": 0},
+                    "weekAgo": None,
+                    "attendance": [],
+                    "profile": {
+                        "name": name,
+                        "school": "OPRFHS",
+                        "grade": 10,
+                        "source": "Skyward",
+                        "upcoming": "classroom",
+                    },
+                },
+                "classroom": {
+                    "asOf": day(0),
+                    "posts": [],
+                    "items": [
+                        {
+                            "course": "Geometry",
+                            "title": "Circles problem set",
+                            "due": day(1),
+                            "firstSeen": day(-1),
+                            "missing": False,
+                        }
+                    ],
+                },
+            },
+        )
+    Local().write(
+        "ava",
+        "assignments",
+        {
+            "sky-1": {
+                "source": "skyward",
+                "courseId": "chem",
+                "course": "CHEMISTRY",
+                "term": "Q2",
+                "title": "Lab report",
+                "date": day(-8),
+                "category": None,
+                "mark": None,
+                "points": None,
+                "possible": 10,
+                "counts": True,
+                "absent": None,
+                "status": "past_due",
+            }
+        },
+    )
     home.saved["skyward"] = "connected"
     home.begin()
     tab(home.page, "Homework")
@@ -111,6 +182,7 @@ def test_adding_and_removing_homework(hub):
 def test_a_change_that_could_not_be_saved_is_taken_back(hub, monkeypatch):
     def broken(body):
         raise OSError("disk")
+
     monkeypatch.setitem(server.POSTS, "/api/homework", broken)
     hub.page.get_by_label("Done: Circles problem set").click()
     expect(hub.page.get_by_role("alert")).to_contain_text("Something went wrong")
@@ -187,7 +259,9 @@ def test_a_change_shows_at_once_even_when_saving_is_slow(hub, monkeypatch):
 
 def test_two_quick_changes_are_both_kept(hub, monkeypatch):
     page, real, waits = hub.page, server.POSTS["/api/homework"], [0.8, 0]
-    monkeypatch.setitem(server.POSTS, "/api/homework", lambda body: (time.sleep(waits.pop(0) if waits else 0), real(body))[1])
+    monkeypatch.setitem(
+        server.POSTS, "/api/homework", lambda body: (time.sleep(waits.pop(0) if waits else 0), real(body))[1]
+    )
     page.get_by_label("Done: Circles problem set").click()
     page.get_by_label("Done: Lab report").click()
     page.wait_for_timeout(1500)
@@ -197,7 +271,15 @@ def test_two_quick_changes_are_both_kept(hub, monkeypatch):
 
 
 def test_old_information_is_still_pointed_out(hub):
-    Local().write("ava", "meta", {"sync_status": {"sources": {"skyward": {"lastAttempt": day(-9), "lastSuccess": None, "error": "x", "stale": True}}}})
+    Local().write(
+        "ava",
+        "meta",
+        {
+            "sync_status": {
+                "sources": {"skyward": {"lastAttempt": day(-9), "lastSuccess": None, "error": "x", "stale": True}}
+            }
+        },
+    )
     hub.page.reload()
     tab(hub.page, "Homework")
     expect(hub.page.get_by_text("out of date")).to_be_visible()
@@ -213,7 +295,9 @@ def test_the_snapshot_lists_what_is_left_to_do(hub):
     page.get_by_label("Done: Circles problem set").check()
     tab(page, "Snapshot")
     expect(page.get_by_text("Study for quiz")).to_be_visible()
-    expect(page.get_by_role("main").get_by_text("Circles problem set")).to_have_count(0)  # Ben's is still in the alerts above
+    expect(page.get_by_role("main").get_by_text("Circles problem set")).to_have_count(
+        0
+    )  # Ben's is still in the alerts above
 
 
 def test_the_snapshot_says_when_it_does_not_know_what_is_due(hub):

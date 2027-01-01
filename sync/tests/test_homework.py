@@ -1,4 +1,5 @@
 """Homework marks, homework typed in by hand, and the student view, through the app's own server."""
+
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -25,6 +26,7 @@ def hub(site):  # noqa: F811
     def post(path, **body):
         code, text = site.call(path, body)
         return code, json.loads(text)
+
     site.post, site.data = post, lambda: json.loads(site.call("/api/data")[1])
     return site
 
@@ -39,44 +41,93 @@ def test_a_mark_is_kept_and_can_be_undone(hub):
     assert hub.post("/api/homework", student="ava", key="sky-1", status="todo")[1]["homework"]["marks"] == {}
 
 
-@pytest.mark.parametrize("bad", [{"student": "zoe"}, {"student": "parents"}, {"student": None}, {"status": "graded"}, {"status": None}, {"status": []}, {"key": ""}, {"key": 5}, {"key": "k" * 401}])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"student": "zoe"},
+        {"student": "parents"},
+        {"student": None},
+        {"status": "graded"},
+        {"status": None},
+        {"status": []},
+        {"key": ""},
+        {"key": 5},
+        {"key": "k" * 401},
+    ],
+)
 def test_a_wrong_mark_is_refused(hub, bad):
     code, reply = hub.post("/api/homework", **({"student": "ava", "key": "k", "status": "done"} | bad))
     assert code == 400 and reply["error"] and hub.data()["students"]["ava"]["homework"]["marks"] == {}
 
 
 def test_homework_typed_in_by_hand(hub):
-    code, reply = hub.post("/api/homework/add", student="ava", title="  Study for quiz ", course="Spanish 2", due="2027-01-06")
-    (key, item), = reply["homework"]["added"].items()
-    assert code == 200 and item == {"title": "Study for quiz", "course": "Spanish 2", "due": "2027-01-06", "by": "a parent"}
+    code, reply = hub.post(
+        "/api/homework/add", student="ava", title="  Study for quiz ", course="Spanish 2", due="2027-01-06"
+    )
+    ((key, item),) = reply["homework"]["added"].items()
+    assert code == 200 and item == {
+        "title": "Study for quiz",
+        "course": "Spanish 2",
+        "due": "2027-01-06",
+        "by": "a parent",
+    }
     assert hub.post("/api/homework/add", student="ava", title="Read", course="", due=None)[0] == 200
     hub.post("/api/homework", student="ava", key=f"h:{key}", status="done")
     left = hub.post("/api/homework/remove", student="ava", id=key)[1]["homework"]
     assert [i["title"] for i in left["added"].values()] == ["Read"] and left["marks"] == {}
 
 
-@pytest.mark.parametrize("bad", [{"title": " "}, {"title": None}, {"title": "t" * 201}, {"due": "2027-02-30"}, {"due": "soon"}, {"due": 5}, {"course": None}, {"course": "c" * 101}, {"student": "zoe"}])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"title": " "},
+        {"title": None},
+        {"title": "t" * 201},
+        {"due": "2027-02-30"},
+        {"due": "soon"},
+        {"due": 5},
+        {"course": None},
+        {"course": "c" * 101},
+        {"student": "zoe"},
+    ],
+)
 def test_wrong_homework_is_refused(hub, bad):
-    code, reply = hub.post("/api/homework/add", **({"student": "ava", "title": "T", "course": "Art", "due": None} | bad))
+    code, reply = hub.post(
+        "/api/homework/add", **({"student": "ava", "title": "T", "course": "Art", "due": None} | bad)
+    )
     assert code == 400 and reply["error"] and hub.data()["students"]["ava"]["homework"]["added"] == {}
 
 
 def test_changes_at_the_same_moment_are_all_kept(hub):
     with ThreadPoolExecutor(12) as pool:
-        codes = list(pool.map(lambda n: hub.post("/api/homework", student="ava", key=f"k{n}", status="done")[0], range(40)))
-        codes += list(pool.map(lambda n: hub.post("/api/homework/add", student="ava", title=f"t{n}", course="", due=None)[0], range(20)))
+        codes = list(
+            pool.map(lambda n: hub.post("/api/homework", student="ava", key=f"k{n}", status="done")[0], range(40))
+        )
+        codes += list(
+            pool.map(
+                lambda n: hub.post("/api/homework/add", student="ava", title=f"t{n}", course="", due=None)[0], range(20)
+            )
+        )
     kept = hub.data()["students"]["ava"]["homework"]
     assert set(codes) == {200} and len(kept["marks"]) == 40 and len(kept["added"]) == 20
 
 
 def test_the_student_view_shows_one_student_and_nothing_of_the_parents(hub):
     before = hub.data()
-    assert before["view"] == {"student": None, "pin": False} and before["mail"]["messages"] and set(before["students"]) == {"ava", "ben"}
+    assert (
+        before["view"] == {"student": None, "pin": False}
+        and before["mail"]["messages"]
+        and set(before["students"]) == {"ava", "ben"}
+    )
     assert hub.post("/api/view", student="ava")[0] == 200
     data = hub.data()
     assert data["view"] == {"student": "ava", "pin": False} and list(data["students"]) == ["ava"]
     assert data["mail"]["messages"] == [] and data["mail"]["summaries"] is False and "family" not in data["mail"]
-    assert data["problems"] == [] and data["waiting"] == [] and data["checklist"] == {"guides": [], "done": [], "hidden": True}
+    assert (
+        data["problems"] == []
+        and data["waiting"] == []
+        and data["checklist"] == {"guides": [], "done": [], "hidden": True}
+    )
     setup = json.loads(hub.call("/api/setup")[1])
     assert setup == {"settings": {}, "saved": [], "updating": False, "builtin": False, "schools": []}
     everything = hub.call("/api/data")[1] + hub.call("/api/setup")[1]
@@ -86,14 +137,24 @@ def test_the_student_view_shows_one_student_and_nothing_of_the_parents(hub):
 def test_the_student_view_cannot_change_anything_but_homework(hub):
     hub.post("/api/view", student="ava")
     saved = (hub.home / "family.json").read_text()
-    for path in ("/api/connect", "/api/finish", "/api/remove", "/api/guide", "/api/updates", "/api/checklist", "/api/pin"):
+    for path in (
+        "/api/connect",
+        "/api/finish",
+        "/api/remove",
+        "/api/guide",
+        "/api/updates",
+        "/api/checklist",
+        "/api/pin",
+    ):
         code, reply = hub.post(path, confirm="remove", updates="manual", done=[], hidden=True, pin="1234")
         assert code == 403 and "parent view" in reply["error"], path
     assert hub.call("/api/hardware")[0] == 403 and (hub.home / "family.json").read_text() == saved
     assert hub.post("/api/homework", student="ben", key="k", status="done")[0] == 400
     assert hub.post("/api/view", student="ben")[0] == 400 and view.student() == "ava"
     assert hub.post("/api/homework", student="ava", key="k", status="done")[1]["homework"]["marks"]["k"]["by"] == "Ava"
-    (item,) = hub.post("/api/homework/add", student="ava", title="Read", course="", due=None)[1]["homework"]["added"].values()
+    (item,) = hub.post("/api/homework/add", student="ava", title="Read", course="", due=None)[1]["homework"][
+        "added"
+    ].values()
     assert item["by"] == "Ava" and hub.post("/api/update")[0] == 200
 
 
@@ -141,7 +202,9 @@ def test_a_damaged_file_opens_the_parent_view(hub):
     assert hub.data()["view"]["student"] is None and len(hub.data()["students"]) == 2
 
 
-@pytest.mark.parametrize("text", ["[]", "5", '{"student": ["ava"], "pin": 5}', '{"student": null, "pin": {}}', '{"student": {"a": 1}}'])
+@pytest.mark.parametrize(
+    "text", ["[]", "5", '{"student": ["ava"], "pin": 5}', '{"student": null, "pin": {}}', '{"student": {"a": 1}}']
+)
 def test_a_file_with_the_wrong_things_in_it_opens_the_parent_view(hub, text):
     (hub.home / "view.json").write_text(text)
     assert hub.data()["view"] == {"student": None, "pin": False}

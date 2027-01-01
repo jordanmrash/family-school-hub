@@ -1,6 +1,9 @@
 """Uses the computer's real protected storage with a throwaway entry."""
+
 import subprocess
+
 import pytest
+
 import keychain
 
 NAME = "pytest-throwaway"

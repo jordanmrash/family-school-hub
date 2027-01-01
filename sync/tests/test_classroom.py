@@ -1,4 +1,5 @@
 """Invented Google Classroom summaries, in the layout of the real ones."""
+
 import json
 from datetime import datetime
 
@@ -66,10 +67,16 @@ def test_parse():
     d = classroom.parse(page())
     assert (d["student"], d["date"]) == ("ALEX DOE", "2026-12-14")
     got = [(w["course"], w["title"], w["due"], w["section"]) for w in d["work"]]
-    assert got == [("Art 1", "Sketch 4", "2026-12-10", "missing"), ("Pottery - 2nd", "Bowl #2 (due Th)", "2026-12-17", "soon"),
-                   ("Art 1", "Color wheel", "2027-01-08", "new"), ("Art 1", "Sketch 5", None, "new")]
+    assert got == [
+        ("Art 1", "Sketch 4", "2026-12-10", "missing"),
+        ("Pottery - 2nd", "Bowl #2 (due Th)", "2026-12-17", "soon"),
+        ("Art 1", "Color wheel", "2027-01-08", "new"),
+        ("Art 1", "Sketch 5", None, "new"),
+    ]
     assert [(p["course"], p["kind"], p["text"], p["posted"]) for p in d["posts"]] == [
-        ("Art 1", "material", "Slides 12/14", "2026-12-14"), ("Pottery - 2nd", "announcement", "Happy Monday\nHW: watch", "2026-12-14")]
+        ("Art 1", "material", "Slides 12/14", "2026-12-14"),
+        ("Pottery - 2nd", "announcement", "Happy Monday\nHW: watch", "2026-12-14"),
+    ]
 
 
 def test_links_and_the_forwarding_note_are_never_kept():
@@ -77,8 +84,15 @@ def test_links_and_the_forwarding_note_are_never_kept():
     assert "c.gle" not in text and "SECRET" not in text and "private note" not in text
 
 
-@pytest.mark.parametrize("lines", [["hello"], LINES[:6], [l if l != "Due Dec 17" else "Due whenever" for l in LINES],
-                                   [l if l != "New announcement" else "Fresh news" for l in LINES]])
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["hello"],
+        LINES[:6],
+        [l if l != "Due Dec 17" else "Due whenever" for l in LINES],
+        [l if l != "New announcement" else "Fresh news" for l in LINES],
+    ],
+)
 def test_changed_layout_is_an_error(lines):
     with pytest.raises(FormatChanged):
         classroom.parse(page(lines))

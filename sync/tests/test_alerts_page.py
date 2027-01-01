@@ -1,25 +1,39 @@
 """The alert banner, its two buttons and its switches, in a real browser."""
+
 import json
 
 import pytest
 from playwright.sync_api import expect
 
-import household
 import server
 from store.local import Local
 from tests.test_homework_page import day, hub, tab  # noqa: F401 (fixtures)
+from tests.test_refresh_page import times_step
 from tests.test_server import site  # noqa: F401 (a fixture)
 from tests.test_setup_page import BEN, WEB, browser, home, press, section  # noqa: F401 (fixtures)
-from tests.test_refresh_page import times_step
 
 pytestmark = pytest.mark.skipif(not WEB.exists(), reason="the website isn't built")
 
 
 @pytest.fixture
 def school(hub):  # noqa: F811
-    note = {"student": "ben", "summary": "The class is going to the museum.", "action": "Pay $12 for the museum trip.", "due": day(3), "from": "Ann Roe", "subject": "Museum", "received": f"{day(0)}T00:10:00-06:00",
-            "threadId": "t", "mailbox": "m", "replied": False}
-    Local().write("parents", "messages", {"a": note, "b": note | {"student": "both", "action": "Sign the permission slip.", "due": None}})
+    note = {
+        "student": "ben",
+        "summary": "The class is going to the museum.",
+        "action": "Pay $12 for the museum trip.",
+        "due": day(3),
+        "from": "Ann Roe",
+        "subject": "Museum",
+        "received": f"{day(0)}T00:10:00-06:00",
+        "threadId": "t",
+        "mailbox": "m",
+        "replied": False,
+    }
+    Local().write(
+        "parents",
+        "messages",
+        {"a": note, "b": note | {"student": "both", "action": "Sign the permission slip.", "due": None}},
+    )
     hub.saved |= {"gmail": "p", "gemini": "k"}
     hub.page.reload()
     return hub
@@ -61,7 +75,14 @@ def test_dismiss_and_remind_me_later(school):
 
 def test_a_private_email_keeps_its_topic_to_itself(school):
     page = school.page
-    Local().write("parents", "messages", {"a": Local().get("parents", "messages", "a") | {"action": server.runner.WITHHELD_ACTION, "subject": "Evaluation results"}})
+    Local().write(
+        "parents",
+        "messages",
+        {
+            "a": Local().get("parents", "messages", "a")
+            | {"action": server.runner.WITHHELD_ACTION, "subject": "Evaluation results"}
+        },
+    )
     page.reload()
     row = titles(page).filter(has_text="Private email")
     expect(row).to_contain_text("Email from Ann Roe")
@@ -109,7 +130,9 @@ def test_turning_alerts_off_in_settings(school):
     press(page, "Settings")
     box = section(page, "Alerts")
     box.get_by_label("Payments").uncheck()
-    expect(page.get_by_role("button", name="Save", exact=True)).to_be_enabled()  # it's also off while Settings loads, so wait for that
+    expect(
+        page.get_by_role("button", name="Save", exact=True)
+    ).to_be_enabled()  # it's also off while Settings loads, so wait for that
     box.get_by_label("Payments").check()
     expect(page.get_by_role("button", name="Save", exact=True)).to_be_disabled()  # back as it was
     box.get_by_label("Homework").uncheck()
@@ -137,15 +160,44 @@ def test_setup_asks_about_alerts(home):  # noqa: F811
     press(page, "Continue")
     press(page, "Finish")
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()
-    assert home.settings()["alerts"] == {"on": True, "homework": True, "payments": True, "forms": True, "private": True, "popups": False}
+    assert home.settings()["alerts"] == {
+        "on": True,
+        "homework": True,
+        "payments": True,
+        "forms": True,
+        "private": True,
+        "popups": False,
+    }
 
 
 @pytest.mark.parametrize("width", [320, 375, 768, 1280])
 def test_the_banner_fits_every_screen(school, width):
     page = school.page
     long = "Pay for the three-day outdoor education trip and return the medical form " * 3
-    Local().write("parents", "messages", {"c": json.loads(json.dumps(Local().get("parents", "messages", "a"))) | {"action": long}})
+    Local().write(
+        "parents", "messages", {"c": json.loads(json.dumps(Local().get("parents", "messages", "a"))) | {"action": long}}
+    )
     page.set_viewport_size({"width": width, "height": 900})
     page.reload()
     expect(titles(page)).to_have_count(4)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_four_alerts_leave_room_for_the_page(school):
+    """With the setup list put away, a busy week still leaves the open tab's heading on the screen."""
+    page = school.page
+    page.set_viewport_size({"width": 1280, "height": 860})
+    press(page, "Hide this")  # waits for the list to load
+    expect(page.get_by_role("button", name="Hide this")).to_have_count(0)
+    tab(page, "Homework")
+    expect(titles(page)).to_have_count(4)
+    assert banner(page).bounding_box()["height"] <= 240
+    heading = page.get_by_role("main").get_by_role("heading", name="Homework").bounding_box()
+    assert heading["y"] + heading["height"] < 600
+
+
+def test_a_compact_alert_still_says_everything(school):
+    row = titles(school.page).filter(has_text="Pay $12 for the museum trip.")
+    for text in ("Ben", "Payment", "Email from Ann Roe: Museum"):
+        expect(row).to_contain_text(text)
+    expect(row.get_by_role("button")).to_have_count(2)

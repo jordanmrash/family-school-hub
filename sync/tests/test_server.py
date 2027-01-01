@@ -1,4 +1,5 @@
 """The setup page's server, with pretend outside services."""
+
 import copy
 import json
 import socket
@@ -25,7 +26,13 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(household.load, "__defaults__", (tmp_path / "family.json",))
     monkeypatch.setattr(household.save, "__defaults__", (tmp_path / "family.json",))
     monkeypatch.setattr(Local.__init__, "__defaults__", (tmp_path / "data",))
-    for name, fake in (("store", secrets.__setitem__), ("load", secrets.__getitem__), ("has", secrets.__contains__), ("delete", lambda n: secrets.pop(n, None)), ("delete_all", secrets.clear)):
+    for name, fake in (
+        ("store", secrets.__setitem__),
+        ("load", secrets.__getitem__),
+        ("has", secrets.__contains__),
+        ("delete", lambda n: secrets.pop(n, None)),
+        ("delete_all", secrets.clear),
+    ):
         monkeypatch.setattr(server.keychain, name, fake, raising=False)
     monkeypatch.setattr(server.updater, "start", lambda *a: site.updates.append(a))
     monkeypatch.setattr(server.autostart, "forget", lambda: None)
@@ -34,7 +41,9 @@ def site(tmp_path, monkeypatch):
     (tmp_path / "web" / "index.html").write_text("page")
     monkeypatch.setattr(server.Handler, "web", tmp_path / "web")
     httpd = server.make(0)
-    httpd.daemon_threads = False  # closing then waits for every request, so a late save can't land in the next test's family
+    httpd.daemon_threads = (
+        False  # closing then waits for every request, so a late save can't land in the next test's family
+    )
     threading.Thread(target=httpd.serve_forever, args=(0.02,), daemon=True).start()
 
     class site:
@@ -42,13 +51,23 @@ def site(tmp_path, monkeypatch):
 
         @staticmethod
         def call(path, body=None, **headers):
-            headers = {"Origin": site.base, "Content-Type": "application/json"} | {k.replace("_", "-"): v for k, v in headers.items()} if body is not None else {k.replace("_", "-"): v for k, v in headers.items()}
-            request = urllib.request.Request(site.base + path, None if body is None else json.dumps(body).encode(), {k: v for k, v in headers.items() if v})
+            headers = (
+                {"Origin": site.base, "Content-Type": "application/json"}
+                | {k.replace("_", "-"): v for k, v in headers.items()}
+                if body is not None
+                else {k.replace("_", "-"): v for k, v in headers.items()}
+            )
+            request = urllib.request.Request(
+                site.base + path,
+                None if body is None else json.dumps(body).encode(),
+                {k: v for k, v in headers.items() if v},
+            )
             try:
                 with urllib.request.urlopen(request) as reply:
                     return reply.status, reply.read().decode()
             except urllib.error.HTTPError as error:
                 return error.code, error.read().decode()
+
     yield site
     httpd.shutdown()
     httpd.server_close()
@@ -56,8 +75,10 @@ def site(tmp_path, monkeypatch):
 
 def test_starting_never_looks_up_this_computers_name(monkeypatch):
     """In the Mac app that lookup can take 35 seconds, and nothing uses the name."""
+
     def lookup(*args):
         raise AssertionError("looked up a network name")
+
     monkeypatch.setattr(socket, "getfqdn", lookup)
     monkeypatch.setattr(socket, "gethostbyaddr", lookup)
     with server.make(0) as httpd:
@@ -72,14 +93,21 @@ def test_other_websites_cannot_read_or_change_anything(site):
     for headers in ({"Origin": evil}, {"Host": "evil.example"}, {"Sec_Fetch_Site": "cross-site"}):
         assert site.call("/api/setup", **headers)[0] == 403
         assert site.call("/api/update", {}, **headers)[0] == 403
-    assert site.call("/api/update", {}, Content_Type="text/plain")[0] == 403 and site.call("/api/update", {}, Origin=None)[0] == 403
+    assert (
+        site.call("/api/update", {}, Content_Type="text/plain")[0] == 403
+        and site.call("/api/update", {}, Origin=None)[0] == 403
+    )
     assert not site.updates
 
 
 def test_files_outside_the_website_are_not_served(site):
     household.save(SMALL, site.home / "family.json")
     assert site.call("/")[1] == "page"
-    assert site.call("/../family.json")[0] == 404 and site.call("/%2e%2e/family.json")[0] == 404 and site.call("//etc/passwd")[0] == 404
+    assert (
+        site.call("/../family.json")[0] == 404
+        and site.call("/%2e%2e/family.json")[0] == 404
+        and site.call("//etc/passwd")[0] == 404
+    )
 
 
 def test_a_password_is_saved_only_if_it_works_and_never_shown(site, monkeypatch):
@@ -90,11 +118,17 @@ def test_a_password_is_saved_only_if_it_works_and_never_shown(site, monkeypatch)
 
         def close(self):
             pass
+
     monkeypatch.setattr(server.gmail, "Mailbox", Box)
-    code, reply = site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "wrongwrongwrongw"})
+    code, reply = site.call(
+        "/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "wrongwrongwrongw"}
+    )
     text = json.loads(reply)["error"]
     assert code == 400 and "Google didn’t accept that" in text and not site.saved
-    assert site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "abcd efgh ijkl mnop"})[0] == 200
+    assert (
+        site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "abcd efgh ijkl mnop"})[0]
+        == 200
+    )
     assert site.saved == {"gmail": "abcdefghijklmnop"}
     state = site.call("/api/setup")[1]
     assert json.loads(state)["saved"] == ["gmail"] and "abcdefghijklmnop" not in state
@@ -148,7 +182,9 @@ def test_removing_deletes_passwords_settings_and_data(site):
 
 def test_unexpected_problems_do_not_reveal_details(site, monkeypatch):
     monkeypatch.setattr(server.gmail, "Mailbox", lambda *a: 1 / 0)
-    code, text = site.call("/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "abcdefghijklmnop"})
+    code, text = site.call(
+        "/api/connect", {"kind": "gmail", "address": "a@example.com", "password": "abcdefghijklmnop"}
+    )
     assert code == 500 and "zero" not in text
 
 
@@ -182,7 +218,9 @@ def link(site, student, address=LINK, settings=FAMILY):
 def test_a_canvas_link_is_tried_then_saved_for_one_kid_only(site, monkeypatch):
     monkeypatch.setattr(server.canvas, "fetch", lambda address: "<html>Log in</html>")
     assert link(site, "ben")[0] == 400 and not site.saved  # not a calendar
-    monkeypatch.setattr(server.canvas, "fetch", lambda address: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nEND:VCALENDAR\r\n")
+    monkeypatch.setattr(
+        server.canvas, "fetch", lambda address: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nEND:VCALENDAR\r\n"
+    )
     assert link(site, "ava")[0] == 400  # not a Canvas school
     assert link(site, "ben")[0] == 200 and link(site, "ben")[0] == 200
     code, text = link(site, "cal")
@@ -204,7 +242,9 @@ def test_canvas_must_be_connected_if_chosen_and_its_link_goes_when_turned_off(si
 def test_the_dashboard_shows_canvas_work_only_while_it_is_on(site):
     site.saved |= {"gmail": "p", "canvas-ben": LINK}
     for kid in ("ben", "cal"):
-        Local().write(kid, "meta", {"current_state": {"x": 1}, "canvas": {"asOf": "2026-12-14", "items": [], "posts": []}})
+        Local().write(
+            kid, "meta", {"current_state": {"x": 1}, "canvas": {"asOf": "2026-12-14", "items": [], "posts": []}}
+        )
     site.call("/api/finish", {"settings": WITH_CANVAS})
     shown = lambda: {k: v["classroom"] for k, v in json.loads(site.call("/api/data")[1])["students"].items()}
     assert shown()["ben"]["asOf"] == "2026-12-14" and shown()["cal"] is None

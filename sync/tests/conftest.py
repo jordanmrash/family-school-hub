@@ -1,4 +1,5 @@
 """Tests never touch a real installation: they get their own empty folder and storage name."""
+
 import os
 import tempfile
 
@@ -18,7 +19,11 @@ def fake_vendor(tmp_path, monkeypatch):
     v = tmp_path / "vendor"
     v.mkdir()
     (v / f"llama-{builtin.ENGINE_VERSION}").mkdir()
-    engine = v / f"llama-{builtin.ENGINE_VERSION}" / ("llama-server.exe" if builtin.sys.platform == "win32" else "llama-server")
+    engine = (
+        v
+        / f"llama-{builtin.ENGINE_VERSION}"
+        / ("llama-server.exe" if builtin.sys.platform == "win32" else "llama-server")
+    )
     engine.write_text("#!/bin/sh\nexit 0")
     engine.chmod(0o755)
     model = v / builtin.MODEL_FILE

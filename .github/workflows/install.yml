@@ -1,9 +1,19 @@
-# Runs every test on a Mac and on Windows, then checks that the real package installs and runs on a clean copy of each.
+# Checks the style, runs every test on a Mac and on Windows, then checks that the real package installs and runs on a clean copy of each.
 name: Install
 on: [push]
 permissions:
   contents: read
 jobs:
+  style:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: pipx install uv==0.13.15
+      - run: npm --prefix frontend ci --silent
+      - run: ./package/check-style.sh
   website-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10

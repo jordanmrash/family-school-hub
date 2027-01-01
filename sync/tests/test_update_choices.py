@@ -1,4 +1,5 @@
 """How often the app updates, changing it from the dashboard, and stopping an update that is in the way."""
+
 import json
 import subprocess
 import sys
@@ -11,7 +12,12 @@ import server
 from runstate import CHICAGO, RunState
 from tests.test_server import SMALL, site  # noqa: F401 (a fixture)
 
-TIMES = {"manual": [], "daily": ["18:00"], "twice": ["08:00", "18:00"], "often": ["06:00", "10:00", "14:00", "18:00", "22:00"]}
+TIMES = {
+    "manual": [],
+    "daily": ["18:00"],
+    "twice": ["08:00", "18:00"],
+    "often": ["06:00", "10:00", "14:00", "18:00", "22:00"],
+}
 
 
 def at(text):
@@ -54,9 +60,19 @@ def test_each_time_runs_once(runs, choice, moments):
     assert ran == moments.split()
 
 
-@pytest.mark.parametrize("before, after, due", [
-    ("twice", "daily", False), ("often", "daily", False), ("often", "twice", False), ("manual", "twice", False), ("manual", "often", False),
-    ("twice", "manual", False), ("daily", "twice", True), ("daily", "often", True)])
+@pytest.mark.parametrize(
+    "before, after, due",
+    [
+        ("twice", "daily", False),
+        ("often", "daily", False),
+        ("often", "twice", False),
+        ("manual", "twice", False),
+        ("manual", "often", False),
+        ("twice", "manual", False),
+        ("daily", "twice", True),
+        ("daily", "often", True),
+    ],
+)
 def test_switching_only_updates_if_a_time_was_missed(runs, before, after, due):
     """The last good update was at 11 AM, and the choice is changed at 1 PM. Once a day last ran for yesterday's 6 PM."""
     runs(before).record("gmail", at("14T11:00"), ok=True)
@@ -124,13 +140,39 @@ def test_refresh_does_not_start_a_second_update(monkeypatch, long_update):
 
 
 # A family's own times
-@pytest.mark.parametrize("times", [["07:00"], ["06:30", "15:30"], ["00:00", "22:00"], ["18:00", "08:00"], ["05:00", "08:00", "11:00", "14:00", "17:00"]])
+@pytest.mark.parametrize(
+    "times",
+    [
+        ["07:00"],
+        ["06:30", "15:30"],
+        ["00:00", "22:00"],
+        ["18:00", "08:00"],
+        ["05:00", "08:00", "11:00", "14:00", "17:00"],
+    ],
+)
 def test_a_family_can_choose_its_own_times(times):
     assert household.build(SMALL | {"updates": times})[1]["run_at"] == sorted(times)
 
 
-@pytest.mark.parametrize("times", [[], ["7:00"], ["25:00"], ["07:60"], ["07:00:00"], ["07:00+05:00"], [7], [None], [["07:00"]], {"07:00": 1}, ["07:00", "07:00"], ["07:00", "08:59"],
-                                   ["23:00", "00:30"], ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"]])
+@pytest.mark.parametrize(
+    "times",
+    [
+        [],
+        ["7:00"],
+        ["25:00"],
+        ["07:60"],
+        ["07:00:00"],
+        ["07:00+05:00"],
+        [7],
+        [None],
+        [["07:00"]],
+        {"07:00": 1},
+        ["07:00", "07:00"],
+        ["07:00", "08:59"],
+        ["23:00", "00:30"],
+        ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"],
+    ],
+)
 def test_times_that_are_wrong_or_too_close_are_refused(times):
     with pytest.raises(household.SetupError, match="2 hours apart"):
         household.build(SMALL | {"updates": times})
@@ -149,4 +191,8 @@ def test_own_times_are_kept_and_shown(site):  # noqa: F811
     assert site.call("/api/updates", {"updates": ["06:30", "15:30"]})[0] == 200
     assert json.loads(site.call("/api/data")[1])["updates"] == ["06:30", "15:30"]
     code, reply = site.call("/api/updates", {"updates": ["06:30", "07:30"]})
-    assert code == 400 and "2 hours apart" in reply and json.loads(site.call("/api/data")[1])["updates"] == ["06:30", "15:30"]
+    assert (
+        code == 400
+        and "2 hours apart" in reply
+        and json.loads(site.call("/api/data")[1])["updates"] == ["06:30", "15:30"]
+    )

@@ -1,4 +1,5 @@
 """Invented events, in the form Google Calendar's private address sends."""
+
 from datetime import date
 
 import pytest
@@ -47,12 +48,19 @@ def test_keeps_only_date_time_and_title_and_repeats_weekly_plans():
         {"date": "2026-12-16", "end": None, "time": "3:30 PM", "title": "Dentist"},
         {"date": "2026-12-26", "end": "2026-12-29", "time": None, "title": "Trip"},
         {"date": "2026-12-29", "end": None, "time": "6:00 PM", "title": "Piano"},
-        {"date": "2027-01-05", "end": None, "time": "6:00 PM", "title": "Piano"}]
+        {"date": "2027-01-05", "end": None, "time": "6:00 PM", "title": "Piano"},
+    ]
 
 
 def test_only_google_calendar_addresses_are_opened():
     good = "https://calendar.google.com/calendar/ical/a%40example.com/private-0a1b/basic.ics"
     assert family.check(f" {good} ") == good
-    for bad in ("http://localhost/x", "file:///etc/passwd", good + "?x", "https://calendar.google.com.evil.example/calendar/ical/a/private-0/basic.ics", "https://calendar.google.com/calendar/u/0/r"):
+    for bad in (
+        "http://localhost/x",
+        "file:///etc/passwd",
+        good + "?x",
+        "https://calendar.google.com.evil.example/calendar/ical/a/private-0/basic.ics",
+        "https://calendar.google.com/calendar/u/0/r",
+    ):
         with pytest.raises(family.CalendarError):
             family.check(bad)

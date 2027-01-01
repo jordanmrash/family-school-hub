@@ -2,6 +2,7 @@
 
 Needs Chrome and a built website (npm --prefix frontend run build), and is skipped without them.
 """
+
 import copy
 import json
 import re
@@ -40,6 +41,7 @@ def browser():
 @pytest.fixture
 def home(site, monkeypatch, browser, tmp_path):  # noqa: F811
     """The app, with outside services that accept anything, and a page that fails the test on any error."""
+
     class Box:
         def __init__(self, address, password):
             site.tried = getattr(site, "tried", []) + [(address, password)]
@@ -48,6 +50,7 @@ def home(site, monkeypatch, browser, tmp_path):  # noqa: F811
 
         def close(self):
             pass
+
     monkeypatch.setattr(server.Handler, "web", WEB.parent)
     monkeypatch.setattr(server.gmail, "Mailbox", Box)
     monkeypatch.setattr(server.skyward, "check", lambda cred, name: None)
@@ -139,7 +142,11 @@ def test_a_skyward_family_from_start_to_finish(home):
     press(page, "Finish")
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()
     saved = home.settings()
-    assert saved["parents"] == ["Pat", "Kim"] and saved["gmail"] == "pat.doe@example.com" and saved["familyCalendar"] is False
+    assert (
+        saved["parents"] == ["Pat", "Kim"]
+        and saved["gmail"] == "pat.doe@example.com"
+        and saved["familyCalendar"] is False
+    )
     assert (saved["summaries"], saved["summarizer"]) == (True, "builtin")  # no question asked
     assert home.updates and set(home.saved) == {"gmail", "skyward-ava"}
 
@@ -169,6 +176,7 @@ def test_a_district_97_family_can_leave_canvas_for_later(home):
 def test_a_copy_without_the_built_in_ai_starts_without_summaries(home, monkeypatch):
     def none():
         raise server.runner.ModelUnavailable("no")
+
     monkeypatch.setattr(server.builtin, "check", none)
     home.begin()
     family_step(home.page, BEN)
@@ -215,8 +223,19 @@ def test_gmail_mistakes_are_explained(home):
 def settled(home):
     """A family that is already set up, with a setting no page shows, looking at Settings."""
     kids = copy.deepcopy(FAMILY["students"][:2])
-    household.save(FAMILY | {"gmail": "pat.doe@example.com", "students": kids, "summarizer": "builtin", "familyCalendar": False, "updates": "daily",
-                             "forwarders": ["kim@example.com"], "checklist": {"done": ["classroom"], "hidden": False}}, home.home / "family.json")
+    household.save(
+        FAMILY
+        | {
+            "gmail": "pat.doe@example.com",
+            "students": kids,
+            "summarizer": "builtin",
+            "familyCalendar": False,
+            "updates": "daily",
+            "forwarders": ["kim@example.com"],
+            "checklist": {"done": ["classroom"], "hidden": False},
+        },
+        home.home / "family.json",
+    )
     home.saved |= {"gmail": "p", "skyward-ava": "s"}
     home.begin()
     press(home.page, "Settings")
@@ -230,7 +249,16 @@ def section(page, title):
 
 def test_settings_shows_everything_at_once(settled):
     page, before = settled.page, settled.settings()
-    for title in ("Your family", "Gmail", "School sites", "Google Calendar", "Teacher email summaries", "When to update", "Alerts", "Remove this app"):
+    for title in (
+        "Your family",
+        "Gmail",
+        "School sites",
+        "Google Calendar",
+        "Teacher email summaries",
+        "When to update",
+        "Alerts",
+        "Remove this app",
+    ):
         expect(section(page, title)).to_be_visible()
     expect(section(page, "Gmail").get_by_text("Connected to pat.doe@example.com")).to_be_visible()
     expect(section(page, "School sites").get_by_text("Ava’s Skyward is connected")).to_be_visible()
@@ -249,7 +277,11 @@ def test_a_change_is_saved_and_hidden_settings_survive(settled):
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()
     after = settled.settings()
     assert after["updates"] == "often" and after["students"][0]["grade"] == 11
-    assert after["forwarders"] == ["kim@example.com"] and after["checklist"] == before["checklist"] and after["summarizer"] == "builtin"
+    assert (
+        after["forwarders"] == ["kim@example.com"]
+        and after["checklist"] == before["checklist"]
+        and after["summarizer"] == "builtin"
+    )
 
 
 def test_unsaved_changes_are_not_lost_by_accident(settled):
@@ -306,7 +338,11 @@ def test_a_new_gmail_is_kept_right_away_but_other_changes_wait(settled):
     press(page, "Close without saving")
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()
     after = settled.settings()
-    assert after["gmail"] == "new@example.com" and after["parents"] == ["Pat", "Kim"] and after["forwarders"] == ["kim@example.com"]
+    assert (
+        after["gmail"] == "new@example.com"
+        and after["parents"] == ["Pat", "Kim"]
+        and after["forwarders"] == ["kim@example.com"]
+    )
 
 
 def test_removing_the_app_asks_first(settled):
@@ -326,7 +362,11 @@ def test_the_checklist_is_ticked_hidden_and_brought_back(settled):
     card = section(page, "School emails")
     expect(card.get_by_role("heading", name="Turn on school emails")).to_be_visible()
     boxes = card.get_by_role("checkbox")
-    needed = [i for i in range(boxes.count()) if "(optional)" not in card.get_by_role("listitem").nth(i).locator("summary").inner_text()]
+    needed = [
+        i
+        for i in range(boxes.count())
+        if "(optional)" not in card.get_by_role("listitem").nth(i).locator("summary").inner_text()
+    ]
     assert needed
     expect(card.locator("ol").first).to_be_hidden()  # instructions stay closed until opened
     card.locator("summary").first.click()

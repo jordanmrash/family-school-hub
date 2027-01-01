@@ -2,6 +2,7 @@
 
 Kept outside the program's folder, so the app itself holds nothing about any family.
 """
+
 import json
 import re
 from pathlib import Path
@@ -52,16 +53,27 @@ def _student(kid: dict, taken: set) -> tuple[str, dict]:
         raise SetupError(f"Choose a grade for {name}")
     system = SYSTEMS[school["system"]]
     return _slug(name, taken), {
-        "name": name, "alsoCalled": [first] if first.lower() != name.lower() else [], "grade": grade,
+        "name": name,
+        "alsoCalled": [first] if first.lower() != name.lower() else [],
+        "grade": grade,
         # Skyward shows the full first name; PowerSchool's emails say "First L."
         "portalName": first if system["portal"] == "skyward" else f"{first} {last[0]}.",
-        "school": school["name"], "described": school["described"], "system": school["system"],
+        "school": school["name"],
+        "described": school["described"],
+        "system": school["system"],
         "canvas": kid.get("canvas") is True and system["upcoming"] == "canvas",
-        "calendars": school["calendars"], **{k: system[k] for k in ("portal", "source", "upcoming")}}
+        "calendars": school["calendars"],
+        **{k: system[k] for k in ("portal", "source", "upcoming")},
+    }
 
 
 # How often to update, in Chicago time. Never more often than this: each update signs in to the school's site.
-UPDATES = {"manual": [], "daily": ["18:00"], "twice": ["08:00", "18:00"], "often": ["06:00", "10:00", "14:00", "18:00", "22:00"]}
+UPDATES = {
+    "manual": [],
+    "daily": ["18:00"],
+    "twice": ["08:00", "18:00"],
+    "often": ["06:00", "10:00", "14:00", "18:00", "22:00"],
+}
 
 MOST, APART = 5, 120  # updates a day, and minutes between two of them
 
@@ -74,7 +86,9 @@ def _times(chosen) -> list[str]:
         raise SetupError("Choose how often to update")
     if not isinstance(chosen, list):
         raise SetupError("Choose 1 to 5 times a day, at least 2 hours apart")
-    good = 1 <= len(chosen) <= MOST and all(isinstance(t, str) and re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", t) for t in chosen)
+    good = 1 <= len(chosen) <= MOST and all(
+        isinstance(t, str) and re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", t) for t in chosen
+    )
     minutes = sorted(int(t[:2]) * 60 + int(t[3:]) for t in chosen) if good else []
     if not good or any((b - a) % 1440 < APART for a, b in zip(minutes, minutes[1:] + minutes[:1]) if len(minutes) > 1):
         raise SetupError("Choose 1 to 5 times a day, at least 2 hours apart")
@@ -109,9 +123,17 @@ def build(raw: dict) -> tuple[dict, dict]:
         raise SetupError("Choose which AI writes the summaries")
     run_at = _times(raw.get("updates", "twice"))
     return students, {
-        "summarizer": summarizer, "parents": parents, "gmail": _email(raw.get("gmail")), "run_at": run_at, "alerts": _alerts(raw.get("alerts")), "email_days": 7, "first_run_days": 30,
-        "summaries": raw.get("summaries") is True, "family_calendar": raw.get("familyCalendar") is True,
-        "classroom_forwarders": [_email(e) for e in raw.get("forwarders", [])]}
+        "summarizer": summarizer,
+        "parents": parents,
+        "gmail": _email(raw.get("gmail")),
+        "run_at": run_at,
+        "alerts": _alerts(raw.get("alerts")),
+        "email_days": 7,
+        "first_run_days": 30,
+        "summaries": raw.get("summaries") is True,
+        "family_calendar": raw.get("familyCalendar") is True,
+        "classroom_forwarders": [_email(e) for e in raw.get("forwarders", [])],
+    }
 
 
 def load(path: Path = PATH) -> tuple[dict, dict]:
@@ -126,7 +148,12 @@ def load(path: Path = PATH) -> tuple[dict, dict]:
 
 def sources(students: dict, config: dict) -> list[str]:
     """What this family's update reads, in order."""
-    wanted = {"skyward": any(p["portal"] == "skyward" for p in students.values()), "canvas": any(p["canvas"] for p in students.values()), "summaries": config["summaries"], "family": config["family_calendar"]}
+    wanted = {
+        "skyward": any(p["portal"] == "skyward" for p in students.values()),
+        "canvas": any(p["canvas"] for p in students.values()),
+        "summaries": config["summaries"],
+        "family": config["family_calendar"],
+    }
     return [s for s in ("gmail", "skyward", "canvas", "summaries", "calendar", "family") if wanted.get(s, True)]
 
 

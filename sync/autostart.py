@@ -1,4 +1,5 @@
 """Starts the app when this person signs in to the computer, and keeps it running in the background."""
+
 import os
 import subprocess
 from pathlib import Path
@@ -25,9 +26,18 @@ def contents() -> bytes:
         line = " ".join(f'""{part}""' for part in command)
         return f'CreateObject("WScript.Shell").Run "{line}", 0, False\r\n'.encode("utf-16")
     import plistlib
-    return plistlib.dumps({
-        "Label": LABEL, "ProgramArguments": command, "WorkingDirectory": str(Path(command[-2]).parent),
-        "RunAtLoad": True, "KeepAlive": True, "StandardOutPath": str(HOME / "app.log"), "StandardErrorPath": str(HOME / "app.log")})
+
+    return plistlib.dumps(
+        {
+            "Label": LABEL,
+            "ProgramArguments": command,
+            "WorkingDirectory": str(Path(command[-2]).parent),
+            "RunAtLoad": True,
+            "KeepAlive": True,
+            "StandardOutPath": str(HOME / "app.log"),
+            "StandardErrorPath": str(HOME / "app.log"),
+        }
+    )
 
 
 def _launchctl(*args) -> int:
@@ -50,6 +60,7 @@ def start() -> None:
         if _launchctl("bootstrap", domain, str(entry)) == 0:
             return
         import time
+
         time.sleep(0.5)
     raise SystemExit("The app could not be started. Restart the computer, then try again.")
 

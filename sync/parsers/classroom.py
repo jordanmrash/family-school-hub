@@ -3,6 +3,7 @@
 The email's links are never kept: Google warns that anyone holding them may be able to
 change the guardian's settings.
 """
+
 import re
 from datetime import date, datetime, timedelta
 
@@ -46,12 +47,14 @@ def _tidy(lines: list[str]) -> str:
 def parse(html: str) -> dict:
     text = BeautifulSoup(html, "html.parser").get_text("\n", strip=True).replace(" ", " ").replace("’", "'")
     lines = [l.strip() for l in text.split("\n") if l.strip()]
-    start = next((i for i, l in enumerate(lines[:-1]) if TITLE.fullmatch(l) and _date(lines[i + 1].split(" - ")[-1])), None)
+    start = next(
+        (i for i, l in enumerate(lines[:-1]) if TITLE.fullmatch(l) and _date(lines[i + 1].split(" - ")[-1])), None
+    )
     end = next((i for i, l in enumerate(lines) if l.startswith(_END)), None)
     if start is None or end is None or lines[start + 2] != f"{_OPEN}:":
         raise FormatChanged("Classroom summary layout was not recognized")
     sent = date.fromisoformat(_date(lines[start + 1].split(" - ")[-1]))
-    body, courses = lines[start + 3:end], []
+    body, courses = lines[start + 3 : end], []
     while body and not re.match(r"(Missing from|Due in) ", body[0]) and body[0] not in courses:
         if len(body) > 1 and _NEW.match(body[1]) and body[0] in courses:
             break
@@ -80,7 +83,14 @@ def parse(html: str) -> dict:
                 posts[-1]["posted"] = _date(_POSTED.match(line)[1])
         elif section in ("announcement", "material"):
             if line == _OPEN or _POSTED.match(line):
-                posts.append({"course": course, "kind": section, "text": _tidy(held), "posted": _date(_POSTED.match(line)[1]) if line != _OPEN else None})
+                posts.append(
+                    {
+                        "course": course,
+                        "kind": section,
+                        "text": _tidy(held),
+                        "posted": _date(_POSTED.match(line)[1]) if line != _OPEN else None,
+                    }
+                )
                 held = []
             else:
                 held.append(line)
@@ -88,8 +98,15 @@ def parse(html: str) -> dict:
             due = next((d for d in (_due(l, sent) for l in reversed(held[1:])) if d), None)
             if section in ("missing", "soon") and not due:
                 raise FormatChanged("Classroom item has no due date")
-            work.append({"course": course, "title": held[0][:300], "due": due, "posted": None,
-                         "section": section if section in ("missing", "soon") else "new"})
+            work.append(
+                {
+                    "course": course,
+                    "title": held[0][:300],
+                    "due": due,
+                    "posted": None,
+                    "section": section if section in ("missing", "soon") else "new",
+                }
+            )
             held = []
         elif section and course:
             held.append(line)

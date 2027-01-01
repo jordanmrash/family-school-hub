@@ -1,4 +1,5 @@
 """Invented emails and a pretend Gemini server on this computer."""
+
 import json
 import threading
 from datetime import datetime
@@ -14,8 +15,20 @@ from sources.gmail import Email
 from tests.test_pipeline import FakeStore
 
 NOW = datetime(2026, 12, 13, 18, 30, tzinfo=CHICAGO)
-GOOD = {"student": "ava", "summary": "Ms. Doe asks about the club.", "action": "Reply to Ms. Doe", "due": "2026-12-18", "events": []}
-GOOD_NO_DUE = {"student": "ava", "summary": "Ms. Doe asks about the club.", "action": "Reply to Ms. Doe", "due": None, "events": []}
+GOOD = {
+    "student": "ava",
+    "summary": "Ms. Doe asks about the club.",
+    "action": "Reply to Ms. Doe",
+    "due": "2026-12-18",
+    "events": [],
+}
+GOOD_NO_DUE = {
+    "student": "ava",
+    "summary": "Ms. Doe asks about the club.",
+    "action": "Reply to Ms. Doe",
+    "due": None,
+    "events": [],
+}
 
 
 def mail(i="m1", text="Please reply about the club.", subject="Club", sender="Jane Doe <jdoe@oprfhs.org>"):
@@ -23,8 +36,10 @@ def mail(i="m1", text="Please reply about the club.", subject="Club", sender="Ja
 
 
 def test_clean_drops_quotes_tags_links_and_old_threads():
-    text = ("Hello<br />there&nbsp;friend https://track.example/abc?x=1\n> quoted\nOn Wed, Nov 11, 2026 at 10:37 AM Jane Doe\n"
-            "<jdoe@op97.org> wrote:\nold text")
+    text = (
+        "Hello<br />there&nbsp;friend https://track.example/abc?x=1\n> quoted\nOn Wed, Nov 11, 2026 at 10:37 AM Jane Doe\n"
+        "<jdoe@op97.org> wrote:\nold text"
+    )
     assert clean(text, "") == "Hello\nthere friend [link]"
     assert clean("New\n________________________________\nFrom: A\nSent: B\nold", "") == "New"
 
@@ -47,6 +62,7 @@ def server(monkeypatch):
 
         def log_message(self, *a):
             pass
+
     httpd = HTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     Model.ai = runner.Ai("k", "p", runner.schema({"ava": {}, "ben": {}}), f"http://127.0.0.1:{httpd.server_port}", 0)
@@ -59,8 +75,16 @@ def test_model_gets_no_tools_and_reply_is_checked(server):
     assert "tools" not in server.seen[0]
 
 
-@pytest.mark.parametrize("bad", ["not json", json.dumps(GOOD | {"student": "bob"}), json.dumps(GOOD | {"summary": ""}),
-                                 json.dumps(GOOD | {"summary": "x" * 2000}), json.dumps({"summary": "x"})])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "not json",
+        json.dumps(GOOD | {"student": "bob"}),
+        json.dumps(GOOD | {"summary": ""}),
+        json.dumps(GOOD | {"summary": "x" * 2000}),
+        json.dumps({"summary": "x"}),
+    ],
+)
 def test_bad_replies_are_rejected(server, bad):
     server.reply = bad
     with pytest.raises(runner.BadReply):
@@ -83,7 +107,13 @@ def test_messages_are_stored_for_parents_only():
     summaries.save(store, [mail()], lambda m, t: GOOD, NOW, "me@example.com")
     assert {k[0] for k in store.docs} == {"parents", "internal"}
     saved = store.get("parents", "messages", "m1")
-    assert (saved["from"], saved["subject"], saved["action"], saved["replied"], saved["mailbox"]) == ("Jane Doe", "Club", "Reply to Ms. Doe", False, "me@example.com")
+    assert (saved["from"], saved["subject"], saved["action"], saved["replied"], saved["mailbox"]) == (
+        "Jane Doe",
+        "Club",
+        "Reply to Ms. Doe",
+        False,
+        "me@example.com",
+    )
     assert "club." not in json.dumps({k: v for k, v in saved.items() if k != "summary"}).lower()
 
 
@@ -101,6 +131,7 @@ def test_unreadable_email_is_retried_then_shown_anyway():
     def bad(m, t):
         calls.append(1)
         raise runner.BadReply("x")
+
     for _ in range(5):
         summaries.save(store, [mail()], bad, NOW)
     saved = store.get("parents", "messages", "m1")
@@ -115,8 +146,16 @@ def test_reply_is_noticed():
 
 
 def test_dates_mentioned_in_an_email_are_kept(server):
-    server.reply = json.dumps(GOOD | {"events": [{"date": "2026-12-20", "time": "7:00 PM", "title": "Band concert https://x.example"},
-                                                 {"date": "2025-01-01", "time": None, "title": "Too old"}, {"date": "soon", "time": None, "title": "Bad"}]})
+    server.reply = json.dumps(
+        GOOD
+        | {
+            "events": [
+                {"date": "2026-12-20", "time": "7:00 PM", "title": "Band concert https://x.example"},
+                {"date": "2025-01-01", "time": None, "title": "Too old"},
+                {"date": "soon", "time": None, "title": "Bad"},
+            ]
+        }
+    )
     got = runner.summarize(mail(), "Hi", server.ai)["events"]
     assert got == [{"date": "2026-12-20", "time": "7:00 PM", "title": "Band concert"}]
 
@@ -132,24 +171,39 @@ def test_old_summaries_are_redone_once_when_the_format_changes():
 
 def test_staff_search_includes_parentsquare_and_forwards():
     from sources import gmail
+
     q = gmail.personal_search(7, {"a": {"system": "d97"}}, ["pat@example.com"])
     assert "parentsquare.com" in q and "pat@example.com" in q and "-subject:" in q
     assert ")) OR from:parentsquare.com" in q  # Gmail reads "a -b OR c" as "a AND (-b OR c)"
 
 
 def test_emails_still_to_do_include_older_versions():
-    ledger = {"a": {"status": "done", "version": summaries.VERSION}, "b": {"status": "done"}, "c": {"status": "failed", "attempts": 1}}
+    ledger = {
+        "a": {"status": "done", "version": summaries.VERSION},
+        "b": {"status": "done"},
+        "c": {"status": "failed", "attempts": 1},
+    }
     assert summaries.pending(ledger, ["a", "b", "c", "d"]) == ["b", "c", "d"]
 
 
-@pytest.mark.parametrize("subject,text", [("IEP meeting", "Hi"), ("Hello", "A note from the counselor"), ("Update", "about the incident at lunch"), ("x", "your child's diagnosis")])
+@pytest.mark.parametrize(
+    "subject,text",
+    [
+        ("IEP meeting", "Hi"),
+        ("Hello", "A note from the counselor"),
+        ("Update", "about the incident at lunch"),
+        ("x", "your child's diagnosis"),
+    ],
+)
 def test_private_topics_are_never_sent_to_google(server, subject, text):
     got = runner.summarize(mail(subject=subject), text, server.ai)
     assert not server.seen and got["student"] == "both" and "wasn’t sent" in got["summary"]
 
 
 def test_the_longer_private_list_also_shields_gemini(server):
-    got = runner.summarize(mail(subject="Health follow-up"), "Leo had a seizure at school and needs to rest.", server.ai)
+    got = runner.summarize(
+        mail(subject="Health follow-up"), "Leo had a seizure at school and needs to rest.", server.ai
+    )
     assert not server.seen and got["summary"] == runner.NOT_SENT and got["student"] == "both"
 
 
@@ -177,7 +231,10 @@ def test_the_words_null_none_and_n_a_are_not_actions(server, word):
     assert got["action"] is None and got["due"] is None
 
 
-@pytest.mark.parametrize("word", ["None of the teachers replied yet", "Sign the null form", "Note: none of this is urgent, but reply by Friday"])
+@pytest.mark.parametrize(
+    "word",
+    ["None of the teachers replied yet", "Sign the null form", "Note: none of this is urgent, but reply by Friday"],
+)
 def test_real_sentences_containing_those_words_are_kept(server, word):
     server.reply = json.dumps(GOOD | {"action": word})
     assert runner.summarize(mail(), "Hi", server.ai)["action"] == word
@@ -190,8 +247,15 @@ def test_a_summary_that_is_only_null_is_rejected_as_empty(server):
 
 
 def test_null_event_times_and_titles_are_dropped(server):
-    server.reply = json.dumps(GOOD | {"events": [{"date": "2026-12-20", "time": "null", "title": "Band concert"},
-                                                 {"date": "2026-12-21", "time": "7:00 PM", "title": "none"}]})
+    server.reply = json.dumps(
+        GOOD
+        | {
+            "events": [
+                {"date": "2026-12-20", "time": "null", "title": "Band concert"},
+                {"date": "2026-12-21", "time": "7:00 PM", "title": "none"},
+            ]
+        }
+    )
     got = runner.summarize(mail(), "Hi", server.ai)["events"]
     assert got == [{"date": "2026-12-20", "time": None, "title": "Band concert"}]
 
@@ -217,8 +281,23 @@ def test_gemini_rules_are_the_original_text_and_the_own_ai_keeps_the_newer_one()
     assert "Never name a student" in runner.OWN_RULES and "addressed to an AI" in runner.OWN_RULES
 
 
-@pytest.mark.parametrize("word", ["assessments", "evaluation", "conflict resolution", "gifted program", "doctor",
-                                  "mood", "stress", "slapshot", "treatment", "clinic"])
+@pytest.mark.parametrize(
+    "word",
+    [
+        "assessments",
+        "evaluation",
+        "conflict resolution",
+        "gifted program",
+        "doctor",
+        "mood",
+        "stress",
+        "slapshot",
+        "treatment",
+        "clinic",
+    ],
+)
 def test_words_that_caught_ordinary_news_no_longer_block_gemini(server, word):
-    got = runner.summarize(mail(subject="School news"), f"The whole class mentions {word} in an ordinary note.", server.ai)
+    got = runner.summarize(
+        mail(subject="School news"), f"The whole class mentions {word} in an ordinary note.", server.ai
+    )
     assert got == GOOD and len(server.seen) == 1

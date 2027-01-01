@@ -3,6 +3,7 @@
 Mail written by a person defaults to parents_only: it can hold IEP, counseling or
 incident details, so it must never reach a page the kids can see automatically.
 """
+
 from email.utils import parseaddr
 
 from schools import SYSTEMS

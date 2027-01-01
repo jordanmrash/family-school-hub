@@ -1,12 +1,10 @@
 """Tests for the built-in AI engine."""
+
 import json
 import os
-import signal
 import subprocess
 import sys
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -18,7 +16,7 @@ from llm.runner import ModelUnavailable
 @pytest.fixture
 def fake_engine():
     """A small Python script that serves /health and /v1/chat/completions."""
-    script = '''
+    script = """
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -52,22 +50,25 @@ class Handler(BaseHTTPRequestHandler):
 port = int(sys.argv[1])
 server = HTTPServer(("127.0.0.1", port), Handler)
 server.serve_forever()
-'''
+"""
     # Write to a temp file
     import tempfile
+
     with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
         f.write(script)
         script_path = f.name
 
     # Start it on a free port
     port = builtin._free_port()
-    proc = subprocess.Popen([sys.executable, script_path, str(port)],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(
+        [sys.executable, script_path, str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
 
     # Wait for it to be ready
     for _ in range(50):
         try:
             import urllib.request
+
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as r:
                 if r.status == 200:
                     break
@@ -169,19 +170,21 @@ def test_engine_stops_after_error_inside_with(monkeypatch, fake_engine, fake_ven
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
 
     with pytest.raises(ValueError):
-        with builtin.Engine() as engine:
+        with builtin.Engine():
             raise ValueError("test error")
 
     assert proc.poll() is not None
 
 
-@pytest.mark.skipif(not (builtin.folder() / f"llama-{builtin.ENGINE_VERSION}" / "llama-server").exists(),
-                    reason="vendor/ not present")
+@pytest.mark.skipif(
+    not (builtin.folder() / f"llama-{builtin.ENGINE_VERSION}" / "llama-server").exists(), reason="vendor/ not present"
+)
 def test_real_engine_starts_and_responds():
     """The real llama-server starts and responds to /health (requires vendor/)."""
     builtin.check()
     with builtin.Engine() as engine:
         import urllib.request
+
         with urllib.request.urlopen(f"http://127.0.0.1:{engine.port}/health", timeout=5) as r:
             assert r.status == 200
 
@@ -192,7 +195,9 @@ def test_key_is_not_in_command_line(monkeypatch, fake_vendor):
 
     def popen(args, **kwargs):
         seen.append((args, kwargs["env"]))
-        return real([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)  # the pretend engine file can't run
+        return real(
+            [sys.executable, "-c", "import time; time.sleep(60)"], **kwargs
+        )  # the pretend engine file can't run
 
     monkeypatch.setattr(subprocess, "Popen", popen)
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
@@ -211,6 +216,7 @@ def test_engine_listens_only_on_127_0_0_1(monkeypatch, fake_engine, fake_vendor)
     with builtin.Engine() as engine:
         # Try to connect from another interface (should fail)
         import urllib.request
+
         try:
             # This should fail because the engine is only on 127.0.0.1
             urllib.request.urlopen(f"http://0.0.0.0:{engine.port}/health", timeout=1)
@@ -230,7 +236,7 @@ def test_parent_killed_with_sigkill_takes_engine_with_it(tmp_path):
     import signal
 
     # A parent script that starts a long-running fake engine via the same TIE pattern, then sleeps
-    parent_script = '''
+    parent_script = """
 import subprocess, sys, time
 from llm import builtin
 engine = [sys.executable, "-c", "import time\\nwhile True: time.sleep(1)"]
@@ -242,9 +248,10 @@ else:
     proc = subprocess.Popen(["/bin/sh", "-c", TIE, "sh", *engine], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 print(proc.pid, flush=True)
 time.sleep(60)
-'''
-    parent = subprocess.Popen([sys.executable, "-c", parent_script], cwd=Path(builtin.__file__).parents[1],
-                              stdout=subprocess.PIPE, text=True)
+"""
+    parent = subprocess.Popen(
+        [sys.executable, "-c", parent_script], cwd=Path(builtin.__file__).parents[1], stdout=subprocess.PIPE, text=True
+    )
     engine_pid = int(parent.stdout.readline().strip())
 
     # The engine (the sh process) should be alive
@@ -264,6 +271,7 @@ time.sleep(60)
         # Cleanup and fail
         try:
             import os
+
             os.kill(engine_pid, signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL)
         except ProcessLookupError:
             pass
@@ -276,8 +284,12 @@ def _pid_alive(pid: int) -> bool:
     """Check if a process id is alive."""
     if sys.platform == "win32":  # os.kill(pid, 0) isn't a harmless question there
         import ctypes
+
         kernel = ctypes.WinDLL("kernel32")
-        kernel.OpenProcess.restype, kernel.WaitForSingleObject.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_uint32]
+        kernel.OpenProcess.restype, kernel.WaitForSingleObject.argtypes = (
+            ctypes.c_void_p,
+            [ctypes.c_void_p, ctypes.c_uint32],
+        )
         kernel.CloseHandle.argtypes = [ctypes.c_void_p]
         handle = kernel.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
         if not handle:
@@ -347,6 +359,7 @@ def test_processor_fallback_and_remembered(monkeypatch, tmp_path):
     builtin_json = tmp_path / "builtin.json"
     assert builtin_json.exists()
     import json
+
     data = json.loads(builtin_json.read_text())
     assert data["processor"] == builtin.ENGINE_VERSION
     assert "since" in data  # now saves the date it worked on processor
@@ -354,14 +367,17 @@ def test_processor_fallback_and_remembered(monkeypatch, tmp_path):
 
 def test_processor_only_is_used_next_time(monkeypatch, tmp_path):
     """When builtin.json says processor works, skip the graphics attempt."""
-    import appdir
     import json
     from datetime import date
+
+    import appdir
 
     monkeypatch.setattr(appdir, "HOME", tmp_path)
     monkeypatch.setattr(builtin.appdir, "HOME", tmp_path)
     # Write a recent note (today)
-    (tmp_path / "builtin.json").write_text(json.dumps({"processor": builtin.ENGINE_VERSION, "since": date.today().isoformat()}))
+    (tmp_path / "builtin.json").write_text(
+        json.dumps({"processor": builtin.ENGINE_VERSION, "since": date.today().isoformat()})
+    )
 
     calls = []
 
@@ -383,9 +399,10 @@ def test_processor_only_is_used_next_time(monkeypatch, tmp_path):
 
 def test_processor_note_expires_after_14_days(monkeypatch, tmp_path):
     """A builtin.json note older than 14 days is ignored, so graphics is tried again."""
-    import appdir
     import json
     from datetime import date, timedelta
+
+    import appdir
 
     monkeypatch.setattr(appdir, "HOME", tmp_path)
     monkeypatch.setattr(builtin.appdir, "HOME", tmp_path)
@@ -404,7 +421,7 @@ def test_processor_note_expires_after_14_days(monkeypatch, tmp_path):
     monkeypatch.setattr(builtin, "folder", lambda: tmp_path)
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
 
-    with builtin.Engine() as engine:
+    with builtin.Engine():
         pass
 
     # The old note is ignored, so graphics is tried first
@@ -430,7 +447,7 @@ def test_damaged_builtin_json_counts_as_not_there(monkeypatch, tmp_path):
     monkeypatch.setattr(builtin, "folder", lambda: tmp_path)
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
 
-    with builtin.Engine() as engine:
+    with builtin.Engine():
         pass
 
     # The damaged note is ignored, so graphics is tried first
@@ -522,6 +539,7 @@ def test_windows_engine_file_name(monkeypatch, tmp_path):
 
         # Track what path _start_engine receives
         seen_paths = []
+
         def fake_start(model_path, engine_path, port, key, processor_only=False):
             seen_paths.append(engine_path)
             return subprocess.Popen(["sleep", "60"])
@@ -530,7 +548,7 @@ def test_windows_engine_file_name(monkeypatch, tmp_path):
         monkeypatch.setattr(builtin.appdir, "HOME", tmp_path)
 
         # This would fail on Windows if we didn't fix the file name
-        with builtin.Engine() as engine:
+        with builtin.Engine():
             pass
 
         # Verify it tried to use llama-server.exe
@@ -548,7 +566,9 @@ def test_processor_note_keeps_old_date_when_processor_still_works(monkeypatch, t
 
     monkeypatch.setattr(builtin.appdir, "HOME", tmp_path)
     old_date = (datetime.now() - timedelta(days=10)).date()
-    (tmp_path / "builtin.json").write_text(json.dumps({"processor": builtin.ENGINE_VERSION, "since": old_date.isoformat()}))
+    (tmp_path / "builtin.json").write_text(
+        json.dumps({"processor": builtin.ENGINE_VERSION, "since": old_date.isoformat()})
+    )
 
     def fake_start(model_path, engine_path, port, key, processor_only=False):
         return subprocess.Popen(["sleep", "60"])
@@ -558,7 +578,7 @@ def test_processor_note_keeps_old_date_when_processor_still_works(monkeypatch, t
     monkeypatch.setattr(builtin, "folder", lambda: tmp_path)
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
 
-    with builtin.Engine() as engine:
+    with builtin.Engine():
         pass
 
     # The note should still have the old date, not today's date
@@ -572,9 +592,12 @@ def test_processor_note_older_than_14_days_tries_graphics_again(monkeypatch, tmp
 
     monkeypatch.setattr(builtin.appdir, "HOME", tmp_path)
     old_date = (datetime.now() - timedelta(days=15)).date()
-    (tmp_path / "builtin.json").write_text(json.dumps({"processor": builtin.ENGINE_VERSION, "since": old_date.isoformat()}))
+    (tmp_path / "builtin.json").write_text(
+        json.dumps({"processor": builtin.ENGINE_VERSION, "since": old_date.isoformat()})
+    )
 
     calls = []
+
     def fake_start(model_path, engine_path, port, key, processor_only=False):
         calls.append(processor_only)
         return subprocess.Popen(["sleep", "60"])
@@ -584,7 +607,7 @@ def test_processor_note_older_than_14_days_tries_graphics_again(monkeypatch, tmp
     monkeypatch.setattr(builtin, "folder", lambda: tmp_path)
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
 
-    with builtin.Engine() as engine:
+    with builtin.Engine():
         pass
 
     # The old note is ignored, so graphics is tried first
@@ -597,6 +620,7 @@ def test_builtin_json_empty_list_counts_as_not_there(monkeypatch, tmp_path):
     (tmp_path / "builtin.json").write_text("[]")
 
     calls = []
+
     def fake_start(model_path, engine_path, port, key, processor_only=False):
         calls.append(processor_only)
         return subprocess.Popen(["sleep", "60"])
@@ -606,7 +630,7 @@ def test_builtin_json_empty_list_counts_as_not_there(monkeypatch, tmp_path):
     monkeypatch.setattr(builtin, "folder", lambda: tmp_path)
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
 
-    with builtin.Engine() as engine:
+    with builtin.Engine():
         pass
 
     # The empty list is ignored, so graphics is tried first
@@ -619,6 +643,7 @@ def test_builtin_json_null_counts_as_not_there(monkeypatch, tmp_path):
     (tmp_path / "builtin.json").write_text("null")
 
     calls = []
+
     def fake_start(model_path, engine_path, port, key, processor_only=False):
         calls.append(processor_only)
         return subprocess.Popen(["sleep", "60"])
@@ -628,7 +653,7 @@ def test_builtin_json_null_counts_as_not_there(monkeypatch, tmp_path):
     monkeypatch.setattr(builtin, "folder", lambda: tmp_path)
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
 
-    with builtin.Engine() as engine:
+    with builtin.Engine():
         pass
 
     # The null is ignored, so graphics is tried first
@@ -641,6 +666,7 @@ def test_builtin_json_number_since_counts_as_not_there(monkeypatch, tmp_path):
     (tmp_path / "builtin.json").write_text(json.dumps({"processor": builtin.ENGINE_VERSION, "since": 12345}))
 
     calls = []
+
     def fake_start(model_path, engine_path, port, key, processor_only=False):
         calls.append(processor_only)
         return subprocess.Popen(["sleep", "60"])
@@ -650,7 +676,7 @@ def test_builtin_json_number_since_counts_as_not_there(monkeypatch, tmp_path):
     monkeypatch.setattr(builtin, "folder", lambda: tmp_path)
     monkeypatch.setattr(builtin, "_wait_for_health", lambda port, process=None, timeout=180: True)
 
-    with builtin.Engine() as engine:
+    with builtin.Engine():
         pass
 
     # The number since is ignored, so graphics is tried first
