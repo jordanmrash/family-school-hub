@@ -74,7 +74,7 @@ updater = Updater()
 def settings() -> dict | None:
     try:
         household.load()
-        return json.loads(household.PATH.read_text(encoding="utf-8"))
+        return json.loads(appdir.read(household.PATH))
     except household.SetupError:
         return None
 

@@ -1,9 +1,9 @@
 """The family's data, saved as files on this computer. Nothing is sent anywhere."""
 import json
-import os
 import re
 from pathlib import Path
 
+import appdir
 from appdir import HOME
 
 _PART = re.compile(r"[a-z][a-z0-9_-]*")
@@ -20,7 +20,7 @@ class Local:
 
     def collection(self, owner: str, name: str) -> dict:
         path = self._file(owner, name)
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        return json.loads(appdir.read(path)) if path.exists() else {}
 
     def get(self, owner: str, name: str, key: str):
         return self.collection(owner, name).get(key)
@@ -28,6 +28,4 @@ class Local:
     def write(self, owner: str, name: str, docs: dict) -> None:
         path = self._file(owner, name)
         path.parent.mkdir(parents=True, exist_ok=True)
-        new = path.with_suffix(".new")
-        new.write_text(json.dumps(self.collection(owner, name) | docs), encoding="utf-8")
-        os.replace(new, path)  # a crash mid-write never leaves a half-written file
+        appdir.save(path, json.dumps(self.collection(owner, name) | docs))

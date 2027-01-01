@@ -2,7 +2,6 @@
 import hashlib
 import hmac
 import json
-import os
 import re
 import secrets
 import threading
@@ -19,7 +18,7 @@ _lock = threading.Lock()
 def _read() -> dict:
     """A missing or damaged file means the parents' side and no PIN."""
     try:
-        saved = json.loads((appdir.HOME / "view.json").read_text(encoding="utf-8"))
+        saved = json.loads(appdir.read(appdir.HOME / "view.json"))
     except (OSError, ValueError):
         saved = None
     saved = saved if isinstance(saved, dict) else {}
@@ -29,9 +28,7 @@ def _read() -> dict:
 
 
 def _write(**changes) -> None:
-    new = appdir.HOME / "view.new"
-    new.write_text(json.dumps(_read() | changes), encoding="utf-8")
-    os.replace(new, appdir.HOME / "view.json")
+    appdir.save(appdir.HOME / "view.json", json.dumps(_read() | changes))
 
 
 def _hash(pin: str, salt: str) -> str:

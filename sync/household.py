@@ -3,10 +3,10 @@
 Kept outside the program's folder, so the app itself holds nothing about any family.
 """
 import json
-import os
 import re
 from pathlib import Path
 
+import appdir
 from runstate import STATE_DIR
 from schools import SCHOOLS, SYSTEMS
 
@@ -116,7 +116,7 @@ def build(raw: dict) -> tuple[dict, dict]:
 
 def load(path: Path = PATH) -> tuple[dict, dict]:
     try:
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        raw = json.loads(appdir.read(Path(path)))
     except FileNotFoundError:
         raise SetupError("Family School Hub is not set up on this computer yet") from None
     except ValueError:
@@ -133,7 +133,5 @@ def sources(students: dict, config: dict) -> list[str]:
 def save(raw: dict, path: Path = PATH) -> tuple[dict, dict]:
     built = build(raw)
     path.parent.mkdir(parents=True, exist_ok=True)
-    new = path.with_suffix(".new")
-    new.write_text(json.dumps(raw, indent=2), encoding="utf-8")
-    os.replace(new, path)
+    appdir.save(path, json.dumps(raw, indent=2))
     return built
