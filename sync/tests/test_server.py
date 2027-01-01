@@ -1,6 +1,7 @@
 """The setup page's server, with pretend outside services."""
 import copy
 import json
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -50,6 +51,18 @@ def site(tmp_path, monkeypatch):
     yield site
     httpd.shutdown()
     httpd.server_close()
+
+
+def test_starting_never_looks_up_this_computers_name(monkeypatch):
+    """In the Mac app that lookup can take 35 seconds, and nothing uses the name."""
+    def lookup(*args):
+        raise AssertionError("looked up a network name")
+    monkeypatch.setattr(socket, "getfqdn", lookup)
+    monkeypatch.setattr(socket, "gethostbyaddr", lookup)
+    with server.make(0) as httpd:
+        assert (httpd.server_name, httpd.server_port) == httpd.server_address
+        assert httpd.server_address[0] == "127.0.0.1" and httpd.server_port > 0
+        assert httpd.allow_reuse_address is (not server.appdir.WINDOWS)
 
 
 def test_other_websites_cannot_read_or_change_anything(site):

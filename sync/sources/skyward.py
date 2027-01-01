@@ -81,7 +81,7 @@ def _read(home, name: str) -> dict:
 
 
 def _browser(p):
-    """The computer's own Chrome or Edge, in a fresh hidden window. Playwright's copy is only for development."""
+    """The computer's own Chrome or Edge, in a fresh hidden window. Without either, Playwright's, which the Mac app brings along."""
     for channel in ("chrome", "msedge", None):
         try:
             return p.chromium.launch(channel=channel)

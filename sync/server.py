@@ -3,6 +3,7 @@ import json
 import logging
 import re
 import shutil
+import socketserver
 import subprocess
 import threading
 from datetime import datetime
@@ -480,4 +481,9 @@ def make(port: int = PORT) -> ThreadingHTTPServer:
         daemon_threads = True
         request_queue_size = 64  # the usual 5 drops connections when a page sends several at once
         allow_reuse_address = not appdir.WINDOWS  # on Windows this would let two copies share the port
+
+        def server_bind(self):
+            """Like HTTPServer's, without looking up this computer's network name, which can take the Mac app 35 seconds."""
+            socketserver.TCPServer.server_bind(self)
+            self.server_name, self.server_port = self.server_address[:2]
     return Server(("127.0.0.1", port), Handler)
