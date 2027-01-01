@@ -109,6 +109,7 @@ def test_turning_alerts_off_in_settings(school):
     press(page, "Settings")
     box = section(page, "Alerts")
     box.get_by_label("Payments").uncheck()
+    expect(page.get_by_role("button", name="Save", exact=True)).to_be_enabled()  # it's also off while Settings loads, so wait for that
     box.get_by_label("Payments").check()
     expect(page.get_by_role("button", name="Save", exact=True)).to_be_disabled()  # back as it was
     box.get_by_label("Homework").uncheck()

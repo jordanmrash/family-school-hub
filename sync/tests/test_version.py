@@ -19,9 +19,9 @@ def test_every_project_file_has_the_same_version():
     assert {python["project"]["version"], _json("package.json")["version"], lock["version"], lock["packages"][""]["version"]} == {VERSION}
 
 
-def test_the_newest_change_listed_is_this_version():
+def test_the_newest_version_listed_is_this_one():
     changes = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert re.findall(r"^## (\S+)", changes, re.M)[0] == VERSION
+    assert re.findall(r"^## (\d\S+)", changes, re.M)[0] == VERSION
 
 
 def test_the_readme_names_this_version():

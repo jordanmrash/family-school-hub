@@ -42,8 +42,8 @@ export function Settings({ state, checklist, pin, close, toTimes }: { state: Set
   const [before, setBefore] = useState(() => JSON.stringify({ ...settings, updates: settings.updates ?? "twice" }));
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [leaving, setLeaving] = useState(false);
   const [removing, setRemoving] = useState<"" | "ask" | "gone">("");
-  // Choosing other times and then the saved ones again leaves nothing to save.
-  const normalize = (s: typeof settings) => JSON.stringify({ ...s, updates: fromTimes(timesOf(s.updates ?? "twice")), alerts: { ...ALERTS_ON, ...s.alerts } });
+  // Changing something and then changing it back leaves nothing to save. Sorted, because an older family file gets its newer settings in another order.
+  const normalize = (s: typeof settings) => JSON.stringify(Object.entries({ ...s, updates: fromTimes(timesOf(s.updates ?? "twice")), alerts: { ...ALERTS_ON, ...s.alerts } }).sort(([a], [b]) => a < b ? -1 : 1));
   const changed = normalize(settings) !== normalize(JSON.parse(before) as typeof settings);
   const updates = settings.updates ?? "twice";
   const timeProblem = timesProblem(timesOf(updates));

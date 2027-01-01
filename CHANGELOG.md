@@ -2,6 +2,10 @@
 
 The newest Mac and Windows installers are on the [download page](https://huggingface.co/jordo1369/family-school-hub). They're about 3 GB each, which is over GitHub's 2 GB limit for a release file.
 
+## Not released yet
+
+- Settings no longer says there are unsaved changes after you turn an alert off and on again. This only affected families set up with an older version.
+
 ## 0.6.3 (January 1, 2027)
 
 - On Windows, a change could fail with "Something went wrong" if another part of the app had the same file open at that moment. It now waits and tries again.
