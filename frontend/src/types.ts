@@ -40,7 +40,7 @@ export interface Message {
   id: string; student: StudentId | "both"; summary: string; action: string | null; due: string | null; from: string; subject: string;
   received: string; threadId: string; mailbox: string; replied: boolean; events?: { date: string; time: string | null; title: string }[];
 }
-export type AlertKind = "homework" | "payments" | "forms";
+export type AlertKind = "homework" | "payments" | "forms" | "private";
 /** Something due soon. student is null when it's for every kid. */
 export interface Alert { id: string; kinds: AlertKind[]; student: StudentId | null; name: string | null; title: string; note: string; due: string | null }
 /** summaries is false when the family runs without an AI model. */

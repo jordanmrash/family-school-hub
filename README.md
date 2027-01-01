@@ -177,6 +177,7 @@ Two kids at OPRFHS each need their own Skyward sign-in, and two kids in District
 
 - The built-in AI hides most emails about a child's health, behavior or feelings, but it often misses an email about a family's money troubles: it caught 6 of 9 invented ones. Such a summary is shown only on the parents' own computer.
 - Alerts for payments and forms come from the email summaries, so they need summaries turned on, and they're picked out by words such as "pay", "fee", "sign" and "permission". One that's worded unusually, or only on paper or in an attachment, gets no alert. One without a date gets no pop-up.
+- An email hidden as private gets an alert if it asks for something, but the alert doesn't say what it's about. With Gemini, private emails are never read by the AI, so the app can't tell whether they ask for anything and gives no alert.
 - Pop-ups need the computer to be on, and the computer's own notification settings or Do Not Disturb can hide them.
 - A slow computer can take a long time to get through the first month of email. The app hasn't been timed on one, or on a graphics card with 4 GB.
 - A school-wide note that mentions therapy dogs, for example, may be hidden.

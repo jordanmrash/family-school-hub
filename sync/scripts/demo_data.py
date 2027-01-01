@@ -9,6 +9,7 @@ if not os.environ.get("FAMILY_HUB_HOME"):
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import household
 import pipeline
+from llm.runner import WITHHELD, WITHHELD_ACTION
 from runstate import CHICAGO, RunState
 from store.local import Local
 
@@ -81,7 +82,8 @@ store.write("parents", "messages", {
     "b": note("ava", "Ben Okafor", "Missing lab report", "The density lab report hasn't been turned in. It can still be submitted for partial credit.", "Ask Ava to turn in the lab report.", date(2), back=0),
     "c": note("ava", "Jane Doe", "Ceramics show", "Student work will be on display in the main hall, and families are welcome.", None, None, [{"date": date(15), "time": "6:00 PM", "title": "Ceramics show"}], 3),
     "d": note("cal", "Ann Roe", "Museum field trip", "Cal's class is visiting the science museum.", "Sign the permission form.", date(2)),
-    "e": note("ben", "Lee Park", "Band trip", "The band is going to the spring festival.", "Pay the $25 band trip fee.", date(1))})
+    "e": note("ben", "Lee Park", "Band trip", "The band is going to the spring festival.", "Pay the $25 band trip fee.", date(1)),
+    "f": note("ava", "Sam Cole", "Checking in", WITHHELD, WITHHELD_ACTION, date(3))})
 state = RunState(home / "runs.json")
 for name in household.sources(students, config):
     state.record(name, today, ok=True)  # nothing is due, so the demo never contacts anyone

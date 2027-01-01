@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta
 
 import homework
 from household import SetupError
+from llm.runner import WITHHELD_ACTION
 from runstate import CHICAGO
 
 SOON = 7  # a payment or form is shown this many days before it's due
@@ -16,6 +17,8 @@ UNDATED = 14  # one without a date is shown this long after its email came, the 
 KEEP = 60  # days to remember what was dismissed or shown
 MORNING, AFTERNOON, NIGHT = time(7), time(16), time(21)
 AT_ONCE = 3  # named in one pop-up
+# An email hidden as private is never described, and a pop-up, which anyone may see, doesn't name the kid either.
+PRIVATE, PRIVATE_POPUP = "Open this private email in Gmail to see what it asks.", "A private email to open in Gmail"
 
 # The summaries say what to do in a sentence, not what kind of thing it is, so the words decide.
 PAY = re.compile(r"\$\s?\d|\b(pay(?! attention)|pays|paying|payments?|fees?|deposit|money|cash|dues|owed?|owes|buy|purchase|tuition|order(?! to\b)|(?:a|by|send) checks?|(?:lunch|account|meal|overdue|outstanding) balance|balance due)\b", re.I)
@@ -50,15 +53,16 @@ def _email(store, kids: dict, choices: dict, now: datetime) -> list[dict]:
     for key, m in store.collection("parents", "messages").items():
         if not m.get("action") or (m["student"] != "both" and m["student"] not in kids):
             continue
-        asks = kinds(m["action"], m["subject"])
+        private = m["action"] == WITHHELD_ACTION
+        asks = kinds(m["action"], m["subject"]) or (["private"] if private else [])
         if m["replied"] and "payments" not in asks:  # answering can settle a form, but it doesn't pay for anything
             continue
         current = today <= date.fromisoformat(m["due"]) <= today + timedelta(SOON) if m["due"] else now - datetime.fromisoformat(m["received"]) < timedelta(UNDATED)
         asks = [kind for kind in asks if choices[kind]]
         if current and asks:
             kid = None if m["student"] == "both" else m["student"]
-            found.append({"id": f"parents/{key}", "kinds": asks, "student": kid, "name": kid and kids[kid]["name"], "title": m["action"],
-                          "note": f"Email from {m['from']}: {m['subject']}", "due": m["due"]})
+            found.append({"id": f"parents/{key}", "kinds": asks, "student": kid, "name": kid and kids[kid]["name"], "title": PRIVATE if private else m["action"],
+                          "note": f"Email from {m['from']}" + ("" if private else f": {m['subject']}"), "due": m["due"]})
     return found
 
 
@@ -125,5 +129,5 @@ def popups(store, kids: dict, config: dict, shown: str | None, now: datetime) ->
 
 def _sentence(word: str, group: list[dict], own: bool) -> str:
     short = lambda text: text if len(text) <= 80 else text[:79].rstrip() + "…"
-    names = [short(a["title"].rstrip(". ")) + (f" ({a['name']})" if a["name"] and not own else "") for a in group[:AT_ONCE]]
+    names = [PRIVATE_POPUP if a["title"] == PRIVATE else short(a["title"].rstrip(". ")) + (f" ({a['name']})" if a["name"] and not own else "") for a in group[:AT_ONCE]]
     return f"Due {word}: {', '.join(names)}" + (f" and {len(group) - AT_ONCE} more" if len(group) > AT_ONCE else "")

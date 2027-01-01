@@ -64,6 +64,7 @@ export function AlertSwitches({ value, summaries, onChange }: { value: Partial<A
         <Choice label="Homework" hint="Due today or tomorrow, until it’s marked done or turned in." checked={now.homework} disabled={!now.on} onChange={homework => set({ homework })} />
         <Choice label="Payments" hint="Found in teacher emails, from a week before they’re due." checked={now.payments} disabled={!now.on} onChange={payments => set({ payments })} />
         <Choice label="Forms and permission slips" hint="Found in teacher emails, from a week before they’re due." checked={now.forms} disabled={!now.on} onChange={forms => set({ forms })} />
+        <Choice label="Private emails" hint="A hidden email that asks you to do something. The alert doesn’t say what it’s about." checked={now.private} disabled={!now.on} onChange={hidden => set({ private: hidden })} />
         <Choice label="Pop-ups" hint="A notice on this computer around 4 PM the day before and 7 AM on the day, even when this page is closed." checked={now.popups} disabled={!now.on} onChange={popups => set({ popups })} />
       </div>
       {now.on && <p className="text-xs secondary pt-1">{summaries ? "The AI that reads teacher emails can miss a payment or form, so still look through your email." : "Teacher email summaries are off, so there are no alerts for payments, forms or permission slips."}</p>}

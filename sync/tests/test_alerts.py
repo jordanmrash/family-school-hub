@@ -10,6 +10,7 @@ import app
 import household
 import notify
 import view
+from llm.runner import WITHHELD_ACTION
 from runstate import CHICAGO
 from store.local import Local
 from tests.test_household import FAMILY
@@ -117,6 +118,21 @@ def test_payments_and_forms_from_email(hub):
     assert hub.titles() == []
 
 
+def test_a_hidden_email_that_asks_for_something_gives_an_alert_without_its_topic(hub):
+    classroom("ava")
+    messages(a=mail(WITHHELD_ACTION, TOMORROW, subject="Evaluation results"), b=mail(WITHHELD_ACTION, subject="Consent for testing"), c=mail(None, subject="A hard day"),
+             d=mail(WITHHELD_ACTION, LATER, subject="Please call", replied=True))
+    found = hub.data()["alerts"]
+    assert [(a["id"], a["kinds"], a["due"]) for a in found] == [("parents/a", ["private"], TOMORROW), ("parents/b", ["forms"], None)]
+    assert all(a["title"] == "Open this private email in Gmail to see what it asks." and a["note"] == "Email from Ann Roe" and a["name"] == "Ava" for a in found)
+    assert hub.pop("2027-01-11T16:05") == ["Due tomorrow: A private email to open in Gmail"]  # a pop-up can be seen by anyone, so no name
+    hub.choose(private=False)
+    assert [a["id"] for a in hub.data()["alerts"]] == ["parents/b"]
+    hub.choose()
+    hub.post("/api/view", student="ava")
+    assert hub.titles() == [] and hub.pop("2027-01-12T07:05") == []
+
+
 # --- the two buttons ---
 
 def test_dismissing_is_for_good_and_leaves_the_homework_alone(hub):
@@ -191,7 +207,7 @@ def test_each_switch(hub):
 
 
 def test_the_choices_are_on_until_changed_and_checked(hub):
-    everything = dict.fromkeys(("on", "homework", "payments", "forms", "popups"), True)
+    everything = dict.fromkeys(("on", "homework", "payments", "forms", "private", "popups"), True)
     assert household.load()[1]["alerts"] == everything
     for bad in ("yes", [], {"on": "no"}, {"emails": True}, {"on": None}):
         with pytest.raises(household.SetupError):

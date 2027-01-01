@@ -14,9 +14,10 @@ isn't registered with Apple yet.
 The first time, nothing may seem to happen for a minute or two while your Mac
 checks the app. After that it opens right away, and shows you what to set up.
 
-Updating from an older copy? Drag the new one into Applications and choose
-Replace, then follow steps 2 to 5 again if your Mac stops it. Your settings
-and sign-ins are kept.
+Updating from an older copy? If the app is open, first go to the Updates menu
+at the top of the screen and choose Quit and Stop Updates. Then drag the new
+one into Applications and choose Replace, and follow steps 2 to 5 again if
+your Mac stops it. Your settings and sign-ins are kept.
 
 Only do this if you got the app from the person or page you expected.
 

@@ -59,6 +59,17 @@ def test_dismiss_and_remind_me_later(school):
     expect(titles(page)).to_have_count(2)
 
 
+def test_a_private_email_keeps_its_topic_to_itself(school):
+    page = school.page
+    Local().write("parents", "messages", {"a": Local().get("parents", "messages", "a") | {"action": server.runner.WITHHELD_ACTION, "subject": "Evaluation results"}})
+    page.reload()
+    row = titles(page).filter(has_text="Private email")
+    expect(row).to_contain_text("Email from Ann Roe")
+    expect(banner(page)).not_to_contain_text("Evaluation")
+    row.get_by_role("button", name="Dismiss").click()
+    expect(row).to_have_count(0)
+
+
 def test_homework_marked_done_leaves_the_banner_at_once(school):
     page = school.page
     tab(page, "Homework")
@@ -118,14 +129,14 @@ def test_setup_asks_about_alerts(home):  # noqa: F811
     times_step(page, BEN)
     press(page, "Continue")
     expect(page.get_by_role("heading", name="Alerts")).to_be_visible()
-    for name in ("Show alerts", "Homework", "Payments", "Forms and permission slips", "Pop-ups"):
+    for name in ("Show alerts", "Homework", "Payments", "Forms and permission slips", "Private emails", "Pop-ups"):
         expect(page.get_by_label(name)).to_be_checked()
     page.get_by_label("Pop-ups").uncheck()
     press(page, "Back")
     press(page, "Continue")
     press(page, "Finish")
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()
-    assert home.settings()["alerts"] == {"on": True, "homework": True, "payments": True, "forms": True, "popups": False}
+    assert home.settings()["alerts"] == {"on": True, "homework": True, "payments": True, "forms": True, "private": True, "popups": False}
 
 
 @pytest.mark.parametrize("width", [320, 375, 768, 1280])

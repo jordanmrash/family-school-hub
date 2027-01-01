@@ -81,7 +81,7 @@ def _times(chosen) -> list[str]:
     return sorted(chosen)
 
 
-ALERTS = ("on", "homework", "payments", "forms", "popups")
+ALERTS = ("on", "homework", "payments", "forms", "private", "popups")
 
 
 def _alerts(chosen) -> dict:

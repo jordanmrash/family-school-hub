@@ -43,9 +43,9 @@ export const todayIso = (now: Date) => now.toLocaleDateString("en-CA", { timeZon
 export const workKey = (i: Pick<ClassItem, "course" | "title" | "due">) => `c:${i.course}:${i.title}:${i.due ?? ""}`;
 
 /** The switches in Settings. All on until the family says otherwise. */
-export interface AlertChoices { on: boolean; homework: boolean; payments: boolean; forms: boolean; popups: boolean }
-export const ALERTS_ON: AlertChoices = { on: true, homework: true, payments: true, forms: true, popups: true };
-export const ALERT_NAMES: Record<AlertKind, string> = { homework: "Homework", payments: "Payment", forms: "Form" };
+export interface AlertChoices { on: boolean; homework: boolean; payments: boolean; forms: boolean; private: boolean; popups: boolean }
+export const ALERTS_ON: AlertChoices = { on: true, homework: true, payments: true, forms: true, private: true, popups: true };
+export const ALERT_NAMES: Record<AlertKind, string> = { homework: "Homework", payments: "Payment", forms: "Form", private: "Private email" };
 
 export function alertDue(due: string | null, now: Date): { text: string; tone: "danger" | "warning" | "accent" } {
   const today = todayIso(now);
