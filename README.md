@@ -2,18 +2,35 @@
 
 **See what each kid is missing, what's due and how grades are changing, all in one place.**
 
-Schools spread this across PowerSchool, Skyward, Google Classroom, email and several calendars. Family School Hub gathers it as often as you choose and shows it on one private page on your own computer.
+Keeping up with school can mean checking PowerSchool, Skyward, Google Classroom, Canvas, teacher emails and several calendars, for every kid. Family School Hub does the checking for you, as often as you choose, and puts it all on one private page on your own computer.
 
 It's for parents with kids at **Oak Park and River Forest High School (OPRFHS)** or in **Oak Park District 97**. It's free and needs no typed commands.
 
-Created by [Jordan Rash](https://github.com/jordanmrash).
+**[Download](https://huggingface.co/jordo1369/family-school-hub)** · [Install steps](#install-the-app) · [How it was made](#how-it-was-made) · [How the AI was tested](evals/README.md)
 
-![The dashboard for an invented student: overall average, past-due work, upcoming work, and a grade for each class](docs/images/dashboard.jpg)
+![A silent 33-second demo. The page opens with alerts for three kids. A parent looks at grades and missing work, checks off a problem set due tomorrow, and its alert disappears. Then come the teacher email summaries, the calendar, the grades for each class, and the student view, which has no teacher emails.](docs/images/demo.gif)
 
-*Every picture here shows an invented family.*
+*Every picture on this page shows an invented family. The email summaries in them are examples, not the AI's own work.*
 
 > [!IMPORTANT]
 > **This is an early version.** Nobody has completed setup with a real family's accounts yet, so expect problems. It's a personal project, not made or approved by OPRFHS, District 97, Google, Skyward or PowerSchool. Always check grades and deadlines with the school.
+
+## How it was made
+
+Created by [Jordan Rash](https://github.com/jordanmrash), who directed the project. AI tools wrote the code.
+
+**The hard parts**
+
+- **Keeping teacher emails private.** Most AI services would need those emails sent to another company. The desktop app has a small AI inside, so they can stay on the family's computer. Small AIs make more mistakes, so this one was tested on 141 invented emails, and [the results are published, mistakes included](evals/README.md).
+- **Not trusting the AI on its own.** Ordinary code double-checks it. A date the email never mentions is dropped, and certain words hide an email even if the AI says it's fine.
+- **Getting grades a school doesn't email.** OPRFHS grades are in Skyward, so the app signs in there for the parent and reads them. It never changes anything.
+- **Working on both Mac and Windows.** GitHub tests every change on both. That's how a saving problem that only happened on Windows was found and fixed.
+
+**Who did what**
+
+- **Jordan Rash** had the idea and decided what the app does and who it's for. That includes the built-in AI, the student view, the alerts, and the "turned in, awaiting grade" status for work that schools still list as missing. Jordan also found the first testers and approved each release.
+- **Claude**, an AI made by Anthropic, wrote most of the code, the tests and the documentation, including this page.
+- **Other AI models, running on Jordan's own Mac,** wrote parts of the desktop app. Claude planned that work and reviewed it.
 
 ## Install the app
 
@@ -58,6 +75,8 @@ After installing, the app opens in its own window and starts setup: your family,
 If you'd rather run it from a folder than install an app, download **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases), unzip it, and open `READ ME FIRST.txt`. It opens in your browser and still updates by itself, but it has no built-in AI. For email summaries you'd use Google Gemini or an AI program of your own (see below).
 
 ## What you can see
+
+![The dashboard for an invented student: overall average, past-due work, upcoming work, and a grade for each class](docs/images/dashboard.jpg)
 
 - **Missing and upcoming work** for each kid
 - **Homework** you track yourself: mark it done or turned in, or add something the school never sent
@@ -221,6 +240,7 @@ npm --prefix frontend test
 ./package/build.sh                                      # makes the zip, on a Mac
 ./package/build-app.sh                                  # makes the desktop app, on an Apple-chip Mac
 sync/.venv/bin/python sync/scripts/screenshots.py       # retakes the pictures above
+sync/.venv/bin/python sync/scripts/demo_video.py        # records the demo again, on a Mac
 ```
 
 Each push runs the tests on a Mac and on Windows, and installs the package on a clean copy of each. Use invented people in tests, and never commit real names, emails or school data.
