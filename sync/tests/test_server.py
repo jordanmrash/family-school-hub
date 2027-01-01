@@ -34,6 +34,7 @@ def site(tmp_path, monkeypatch):
     (tmp_path / "web" / "index.html").write_text("page")
     monkeypatch.setattr(server.Handler, "web", tmp_path / "web")
     httpd = server.make(0)
+    httpd.daemon_threads = False  # closing then waits for every request, so a late save can't land in the next test's family
     threading.Thread(target=httpd.serve_forever, args=(0.02,), daemon=True).start()
 
     class site:

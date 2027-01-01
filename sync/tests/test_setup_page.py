@@ -18,6 +18,8 @@ from tests.test_server import site  # noqa: F401 (a fixture)
 WEB, SOURCE = server.ROOT / "web" / "index.html", server.ROOT / "frontend" / "src"
 SCHOOL = re.compile("^School")
 LETTERS = "abcd efgh ijkl mnop"
+PATIENCE = 15_000  # milliseconds: GitHub's computers can be much slower than a desk's
+expect.set_options(timeout=PATIENCE)
 AVA, BEN = FAMILY["students"][0], FAMILY["students"][1]
 pytestmark = pytest.mark.skipif(not WEB.exists(), reason="the website isn't built")
 
@@ -60,7 +62,7 @@ def home(site, monkeypatch, browser, tmp_path):  # noqa: F811
     context = browser.new_context(viewport={"width": 1100, "height": 900}, reduced_motion="reduce")
     context.route(lambda url: not url.startswith(site.base), lambda route: route.abort())
     page = context.new_page()
-    page.set_default_timeout(4000)
+    page.set_default_timeout(PATIENCE)
     problems = []
     page.on("pageerror", lambda e: problems.append(str(e)))
     site.page = page

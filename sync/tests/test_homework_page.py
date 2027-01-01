@@ -53,7 +53,8 @@ def test_checking_off_homework_is_kept(hub):
     page = hub.page
     expect(page.get_by_text("2 to do, 1 past due")).to_be_visible()
     expect(group(page, "Past due").get_by_text("School says missing")).to_be_visible()
-    page.get_by_label("Done: Circles problem set").check()
+    with page.expect_response("**/api/homework"):  # the page shows it at once; reloading has to wait until it's saved
+        page.get_by_label("Done: Circles problem set").check()
     expect(group(page, DONE).get_by_text("Circles problem set")).to_be_visible()
     expect(group(page, DONE).get_by_text("Changed by a parent")).to_be_visible()
     assert "\n• " not in group(page, DONE).inner_text()

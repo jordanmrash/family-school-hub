@@ -35,8 +35,9 @@ def test_refresh_is_in_the_menu_and_says_when_it_last_updated(hub, running):  # 
     page.mouse.wheel(0, 2000)
     expect(refresh(page)).to_be_in_viewport()
     running["on"] = True
-    refresh(page).click()
-    expect(refresh(page)).to_have_text("Updating…")
+    with page.expect_response("**/api/update"):  # the button changes at once, before the server has heard
+        refresh(page).click()
+        expect(refresh(page)).to_have_text("Updating…")
     expect(refresh(page)).to_be_disabled()
     assert len(hub.updates) == before + 1
     running["on"] = False
@@ -174,6 +175,6 @@ def test_a_student_can_refresh_but_not_choose_times(hub, running):  # noqa: F811
     page.get_by_role("button", name="Student view").click()
     expect(page.get_by_role("button", name="Parent view")).to_be_visible()
     expect(page.get_by_label("How often to update")).to_have_count(0)
-    refresh(page).click()
-    page.wait_for_timeout(300)
+    with page.expect_response("**/api/update"):
+        refresh(page).click()
     assert len(hub.updates) == before + 1
