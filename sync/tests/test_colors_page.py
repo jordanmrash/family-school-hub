@@ -21,8 +21,9 @@ def test_colors_are_chosen_in_settings_and_kept(hub):  # noqa: F811
     expect(colors.get_by_label("Lumina Glass")).to_be_checked()
     colors.get_by_label("Midnight Studio").check()
     assert theme(page) == "midnight"  # right away, without Save
-    expect(page.get_by_text("Nothing to save.")).to_be_visible()
-    press(page, "Close")
+    expect(page.get_by_text("Still to connect")).to_be_visible()  # Settings has finished loading
+    expect(page.get_by_role("button", name="Save", exact=True)).to_be_disabled()
+    press(page, "Close")  # closes without asking about unsaved changes
     expect(page.get_by_role("heading", name="Ava’s Hub")).to_be_visible()
     page.reload()
     expect(page.get_by_role("heading", name="Ava’s Hub")).to_be_visible()
