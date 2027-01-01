@@ -9,15 +9,18 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import alerts
 import appdir
 import autostart
 import guides
 import hardware
 import household
+import homework
 import keychain
 import pipeline
+import view
 from llm import builtin, runner
-from notify import explain
+from notify import explain, forget
 from runstate import CHICAGO, RunState, SkywardGuard
 from schools import SCHOOLS
 from sources import canvas, family, gmail, skyward
@@ -86,6 +89,10 @@ def has_builtin() -> bool:
 
 def setup_state() -> dict:
     """What the setup page needs. Says which secrets are saved, never what they are."""
+    shown = view.student()
+    if shown:
+        return {"settings": {}, "saved": [], "updating": updater.running(), "builtin": False, "schools": []}
+
     names = ["gmail", "calendar", "gemini", "own-ai", "skyward"]
     raw = settings()
     kids = household.load()[0] if raw else {}
@@ -97,15 +104,27 @@ def setup_state() -> dict:
 
 def dashboard() -> dict:
     store, (kids, config) = Local(), household.load()
+    shown = view.student()
     students = {}
     for s, profile in kids.items():
+        if shown and s != shown:
+            continue
         state = store.get(s, "meta", "current_state")
         if state:
             days = store.collection(s, "daily_snapshots")
             students[s] = {"state": state, "status": store.get(s, "meta", "sync_status") or {"sources": {}},
                            "classroom": store.get(s, "meta", "canvas" if profile["canvas"] else "classroom"), "calendar": store.get(s, "meta", "calendar"),
                            "snapshots": [days[d] for d in sorted(days, reverse=True)[:SNAPSHOTS]],
-                           "assignments": [{"id": k, **v} for k, v in store.collection(s, "assignments").items()]}
+                           "assignments": [{"id": k, **v} for k, v in store.collection(s, "assignments").items()],
+                           "homework": homework.read(store, s)}
+
+    if shown:  # never fall through to the parents' side, even with no grades yet
+        return {"students": students, "mail": {"summaries": False, "status": {"sources": {}}, "messages": []},
+                "updating": updater.running(), "progress": None, "updates": settings().get("updates", "twice"),
+                "problems": [], "waiting": [], "alerts": alerts.current(store, kids, config, shown, alerts.clock()),
+                "checklist": {"guides": [], "done": [], "hidden": True},
+                "view": {"student": shown, "pin": view.has_pin()}}
+
     mail = {"summaries": config["summaries"], "status": store.get("parents", "meta", "sync_status") or {"sources": {}},
             "messages": [{"id": k, **v} for k, v in store.collection("parents", "messages").items()] if config["summaries"] else []}
     plans = store.get("parents", "meta", "family_calendar")
@@ -113,8 +132,9 @@ def dashboard() -> dict:
         mail["family"] = plans["events"]
     progress = store.get("parents", "meta", "summary_progress") if config["summarizer"] == "builtin" and updater.running() else None
     return {"students": students, "mail": mail, "updating": updater.running(), "progress": progress, "updates": settings().get("updates", "twice"),
-            "problems": problems(store, kids, config), "waiting": waiting(store, kids),
-            "checklist": {"guides": checklist_guides(kids, config), "done": [], "hidden": False} | settings().get("checklist", {})}
+            "problems": problems(store, kids, config), "waiting": waiting(store, kids), "alerts": alerts.current(store, kids, config, None, alerts.clock()),
+            "checklist": {"guides": checklist_guides(kids, config), "done": [], "hidden": False} | settings().get("checklist", {}),
+            "view": {"student": shown, "pin": view.has_pin()}}
 
 
 def problems(store, kids: dict, config: dict) -> list[dict]:
@@ -216,7 +236,7 @@ def _in_use(kind: str, student) -> bool:
 
 def finish(body: dict) -> dict:
     raw = body.get("settings") or {}
-    raw = {k: v for k, v in (settings() or {}).items() if k in ("updates", "checklist")} | raw  # chosen on the dashboard, not in setup
+    raw = {k: v for k, v in (settings() or {}).items() if k in ("updates", "checklist", "alerts")} | raw  # kept if the page doesn't send them
     kids, config = household.build(raw)
     if config["summaries"] and config["summarizer"] == "builtin":
         builtin.check()
@@ -251,6 +271,7 @@ def remove(body: dict) -> dict:
     except keychain.SecretUnavailable:
         raise household.SetupError("Some saved passwords could not be deleted, so the rest was left in place. Restart the computer, then try again") from None
     autostart.forget()
+    forget()
     shutil.rmtree(appdir.HOME / "data", ignore_errors=True)
     for pattern in ("*.json", "*.log*", "lock"):
         for path in appdir.HOME.glob(pattern):
@@ -295,8 +316,100 @@ def leave(body: dict) -> dict:
     return {"ok": True}
 
 
+def _homework_student(body: dict, kids: dict) -> str:
+    """Check that the request is for a known student, and the shown student if one is set."""
+    student = body.get("student")
+    shown = view.student()
+    if shown:
+        if student != shown:
+            raise household.SetupError("Something went wrong. Please try again")
+        return student
+    if not isinstance(student, str) or student not in kids:
+        raise household.SetupError("Something went wrong. Please try again")
+    return student
+
+
+def _homework_by(body: dict, kids: dict) -> str:
+    """Who made this change: the shown student's name, or 'a parent'."""
+    shown = view.student()
+    if shown and shown in kids:
+        return kids[shown]["name"]
+    return "a parent"
+
+
+def _with_alerts(store, result: dict) -> dict:
+    """The homework as it is now, and the alerts that go with it."""
+    return {"homework": result, "alerts": alerts.current(store, *household.load(), view.student(), alerts.clock())}
+
+
+def answer_alert(body: dict) -> dict:
+    """Dismiss an alert or put it off, for the view that's open."""
+    return alerts.answer(Local(), *household.load(), view.student(), body.get("id"), body.get("action"), alerts.clock())
+
+
+def hw_mark(body: dict) -> dict:
+    """Mark a homework item."""
+    store = Local()
+    kids, _ = household.load()
+    student = _homework_student(body, kids)
+    by = _homework_by(body, kids)
+    result = homework.mark(store, student, body.get("key"), body.get("status"), by)
+    return _with_alerts(store, result)
+
+
+def hw_add(body: dict) -> dict:
+    """Add homework the family typed in."""
+    store = Local()
+    kids, _ = household.load()
+    student = _homework_student(body, kids)
+    by = _homework_by(body, kids)
+    result = homework.add(store, student, body.get("title"), body.get("course"), body.get("due"), by)
+    return _with_alerts(store, result)
+
+
+def hw_remove(body: dict) -> dict:
+    """Remove a homework item the family typed in."""
+    store = Local()
+    kids, _ = household.load()
+    student = _homework_student(body, kids)
+    result = homework.remove(store, student, body.get("id"))
+    return _with_alerts(store, result)
+
+
+def show_view(body: dict) -> dict:
+    """Open a student's view or the parent view."""
+    student = body.get("student")
+    if student is None:
+        view.leave(body.get("pin"))
+    else:
+        if not isinstance(student, str):
+            raise household.SetupError("That page can’t be shown yet")
+        try:
+            kids, _ = household.load()
+        except household.SetupError:
+            raise household.SetupError("That page can’t be shown yet") from None
+        if student not in kids:
+            raise household.SetupError("That page can’t be shown yet")
+        if view.student():
+            raise household.SetupError("That page can’t be shown yet")
+        store = Local()
+        if not store.get(student, "meta", "current_state"):
+            raise household.SetupError("That page can’t be shown yet")
+        view.show(student)
+    return {"ok": True}
+
+
+def save_pin(body: dict) -> dict:
+    """Save or remove the PIN."""
+    view.set_pin(body.get("pin"))
+    return {"ok": True}
+
+
 GETS = {"/api/ping": lambda: {"app": NAME, "version": appdir.VERSION}, "/api/setup": setup_state, "/api/data": dashboard, "/api/hardware": lambda: hardware.check()}
-POSTS = {"/api/connect": connect, "/api/finish": finish, "/api/remove": remove, "/api/guide": guide, "/api/update": update, "/api/updates": choose_updates, "/api/checklist": checklist, "/api/quit": leave}
+POSTS = {"/api/connect": connect, "/api/finish": finish, "/api/remove": remove, "/api/guide": guide, "/api/update": update, "/api/updates": choose_updates, "/api/checklist": checklist, "/api/quit": leave,
+         "/api/homework": hw_mark, "/api/homework/add": hw_add, "/api/homework/remove": hw_remove, "/api/view": show_view, "/api/pin": save_pin, "/api/alerts": answer_alert}
+STUDENT_GETS = {"/api/ping", "/api/setup", "/api/data"}
+STUDENT_POSTS = {"/api/homework", "/api/homework/add", "/api/homework/remove", "/api/alerts", "/api/view", "/api/update", "/api/quit"}
 OURS = (household.SetupError, gmail.GmailError, family.CalendarError, canvas.CanvasError, runner.ModelUnavailable, skyward.SkywardError, keychain.SecretUnavailable, skyward.parse.FormatChanged)
 
 
@@ -335,7 +448,11 @@ class Handler(BaseHTTPRequestHandler):
         # A link from another site may open the page itself, but never the data.
         path = self.path.split("?")[0]
         if path in GETS:
-            return self._answer(GETS[path]) if self._allowed() else self._send(403, b"{}")
+            if not self._allowed():
+                return self._send(403, b"{}")
+            if view.student() and path not in STUDENT_GETS:
+                return self._send(403, json.dumps({"error": "Open the parent view first."}).encode())
+            return self._answer(GETS[path])
         file = (self.web / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
         if not file.is_relative_to(self.web.resolve()) or not file.is_file():
             return self._send(404, b"Not found", "text/plain")
@@ -344,6 +461,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._allowed() or self.headers.get("Origin") is None or self.headers.get("Content-Type") != "application/json" or self.path not in POSTS:
             return self._send(403, b"{}")
+        if view.student() and self.path not in STUDENT_POSTS:
+            return self._send(403, json.dumps({"error": "Open the parent view first."}).encode())
         try:
             size = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(size)) if 0 < size <= MAX_BODY else {}
@@ -359,5 +478,6 @@ class Handler(BaseHTTPRequestHandler):
 def make(port: int = PORT) -> ThreadingHTTPServer:
     class Server(ThreadingHTTPServer):
         daemon_threads = True
+        request_queue_size = 64  # the usual 5 drops connections when a page sends several at once
         allow_reuse_address = not appdir.WINDOWS  # on Windows this would let two copies share the port
     return Server(("127.0.0.1", port), Handler)

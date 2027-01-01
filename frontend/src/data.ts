@@ -1,8 +1,8 @@
-import type { Mail, StudentData, StudentId } from "./types";
-import type { Updates } from "./logic";
+import type { Alert, Mail, Homework, StudentData, StudentId } from "./types";
+import type { AlertChoices, Updates } from "./logic";
 
 export interface Kid { firstName: string; lastName: string; nickname: string; school: string; grade: number | ""; canvas?: boolean }
-export interface Settings { parents: string[]; students: Kid[]; gmail: string; summaries: boolean; summarizer?: "gemini" | "own" | "builtin"; familyCalendar: boolean; forwarders: string[]; updates?: Updates }
+export interface Settings { parents: string[]; students: Kid[]; gmail: string; summaries: boolean; summarizer?: "gemini" | "own" | "builtin"; familyCalendar: boolean; forwarders: string[]; updates?: Updates; alerts?: Partial<AlertChoices> }
 export interface School { id: string; name: string; system: string; tested: boolean }
 export interface SetupState { settings: Settings | null; saved: string[]; updating: boolean; builtin: boolean; schools: School[] }
 export interface Guide { id: string; title: string; needed: boolean; steps: string[]; why: string; site: string; link: string }
@@ -11,7 +11,7 @@ export interface SetupGuide { guides: Guide[]; skyward: { id: string; name: stri
 /** What this computer has, and the one AI setup that should suit it, if any. */
 export interface Hardware { computer: string; fits: boolean; model: string | null; size: number | null; reason: string; running: boolean; ready: boolean; programs: AiProgram[] }
 export interface AiProgram { name: string; address: string; running: boolean; locked: boolean; models: string[] }
-export interface Hub { students: Record<StudentId, StudentData>; mail: Mail; updating: boolean; progress: { done: number; total: number } | null; updates: Updates; checklist: Checklist; problems: { source: string; text: string }[]; waiting: { id: string; name: string; text: string }[] }
+export interface Hub { students: Record<StudentId, StudentData>; mail: Mail; updating: boolean; progress: { done: number; total: number } | null; updates: Updates; checklist: Checklist; problems: { source: string; text: string }[]; waiting: { id: string; name: string; text: string }[]; alerts: Alert[]; view: { student: StudentId | null; pin: boolean } }
 /** The school emails to turn on, which are done, and whether the family has put the list away. */
 export interface Checklist { guides: Guide[]; done: string[]; hidden: boolean }
 
@@ -33,4 +33,13 @@ export const finish = (settings: Settings) => call("/api/finish", { settings });
 export const update = () => call("/api/update", {});
 export const chooseUpdates = (updates: Updates) => call("/api/updates", { updates });
 export const saveChecklist = (done: string[], hidden: boolean) => call("/api/checklist", { done, hidden });
+export interface HomeworkReply { homework: Homework; alerts: Alert[] }
+/** back is when a put-off alert is shown again. */
+export const answerAlert = (id: string, action: "dismiss" | "later") => call<{ alerts: Alert[]; back: string | null }>("/api/alerts", { id, action });
+export const markHomework = (student: StudentId, key: string, status: string) => call<HomeworkReply>("/api/homework", { student, key, status });
+export const addHomework = (student: StudentId, body: { title: string; course: string; due: string | null }) => call<HomeworkReply>("/api/homework/add", { student, ...body });
+export const removeHomework = (student: StudentId, id: string) => call<HomeworkReply>("/api/homework/remove", { student, id });
+export const showStudent = (student: StudentId) => call("/api/view", { student });
+export const leaveStudent = (pin?: string) => call("/api/view", pin ? { pin } : {});
+export const savePin = (pin: string | null) => call("/api/pin", { pin });
 export const remove = () => call("/api/remove", { confirm: "remove" });

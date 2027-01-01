@@ -30,11 +30,18 @@ export interface CalEvent { date: string; end: string | null; time: string | nul
 export interface Calendar { asOf: string; events: CalEvent[] }
 /** A plan on the family's own Google calendar. Parents only. */
 export interface FamilyEvent { date: string; end: string | null; time: string | null; title: string }
-export interface StudentData { state: State; status: Status; assignments: Assignment[]; classroom: Classroom | null; snapshots: Snapshot[]; calendar?: Calendar | null }
+export interface StudentData { state: State; status: Status; assignments: Assignment[]; classroom: Classroom | null; snapshots: Snapshot[]; calendar?: Calendar | null; homework?: Homework }
+export type HomeworkStatus = "todo" | "done" | "turned_in" | "closed";
+export interface HomeworkMark { status: Exclude<HomeworkStatus, "todo">; by: string; at: string }
+/** What the family marked or typed in. Kept on this computer; the school never sees it. */
+export interface Homework { marks: Record<string, HomeworkMark>; added: Record<string, { title: string; course: string; due: string | null; by: string }> }
 /** Summary of a personally written school email. Parents only. */
 export interface Message {
   id: string; student: StudentId | "both"; summary: string; action: string | null; due: string | null; from: string; subject: string;
   received: string; threadId: string; mailbox: string; replied: boolean; events?: { date: string; time: string | null; title: string }[];
 }
+export type AlertKind = "homework" | "payments" | "forms";
+/** Something due soon. student is null when it's for every kid. */
+export interface Alert { id: string; kinds: AlertKind[]; student: StudentId | null; name: string | null; title: string; note: string; due: string | null }
 /** summaries is false when the family runs without an AI model. */
 export interface Mail { summaries: boolean; status: Status; messages: Message[]; family?: FamilyEvent[] }

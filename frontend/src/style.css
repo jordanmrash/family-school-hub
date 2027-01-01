@@ -9,7 +9,7 @@
   --bg-mesh: radial-gradient(at 10% 10%, rgba(129,140,248,.24) 0, transparent 50%), radial-gradient(at 88% 12%, rgba(52,211,153,.18) 0, transparent 48%),
     radial-gradient(at 80% 85%, rgba(244,114,182,.16) 0, transparent 50%), radial-gradient(at 15% 85%, rgba(96,165,250,.18) 0, transparent 50%),
     linear-gradient(135deg, #f5f7ff 0%, #eef2ff 50%, #f0fdf9 100%);
-  --bg-card: rgba(255,255,255,.72); --bg-card-hover: rgba(255,255,255,.88); --bg-subtle: rgba(255,255,255,.55); --bg-header: rgba(255,255,255,.76);
+  --bg-card: rgba(255,255,255,.72); --bg-card-hover: rgba(255,255,255,.88); --bg-subtle: rgba(255,255,255,.55); --bg-header: rgba(248,249,255,.96);
   --bg-bar: rgba(15,23,42,.92); --surface: #fbfcff; --border-card: rgba(255,255,255,.85); --border-subtle: rgba(99,102,241,.12);
   --shadow-card: 0 10px 30px -10px rgba(79,70,229,.08), 0 1px 2px rgba(15,23,42,.04);
   --text-primary: #0f172a; --text-secondary: #475569; --text-muted: #566377; --track: rgba(15,23,42,.1);
@@ -22,7 +22,7 @@
   color-scheme: dark;
   --bg-page: #09090b;
   --bg-mesh: radial-gradient(at 15% 0%, rgba(56,189,248,.1) 0, transparent 45%), radial-gradient(at 85% 5%, rgba(139,92,246,.12) 0, transparent 45%), linear-gradient(180deg, #09090b 0%, #0c0c10 100%);
-  --bg-card: rgba(24,24,27,.86); --bg-card-hover: rgba(32,32,37,.95); --bg-subtle: rgba(39,39,42,.55); --bg-header: rgba(9,9,11,.82);
+  --bg-card: rgba(24,24,27,.86); --bg-card-hover: rgba(32,32,37,.95); --bg-subtle: rgba(39,39,42,.55); --bg-header: rgba(9,9,11,.96);
   --bg-bar: #000; --surface: #18181b; --border-card: rgba(255,255,255,.08); --border-subtle: rgba(255,255,255,.07);
   --shadow-card: 0 12px 32px -12px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.04);
   --text-primary: #f4f4f5; --text-secondary: #a1a1aa; --text-muted: #9a9aa4; --track: rgba(255,255,255,.12);
@@ -33,7 +33,7 @@
 }
 [data-theme="editorial"] {
   --bg-page: #faf8f5; --bg-mesh: linear-gradient(180deg, #faf8f5 0%, #f5f1ea 100%);
-  --bg-card: #fff; --bg-card-hover: #fffdf9; --bg-subtle: #f6f3ed; --bg-header: rgba(250,248,245,.92); --bg-bar: #292524; --surface: #fff;
+  --bg-card: #fff; --bg-card-hover: #fffdf9; --bg-subtle: #f6f3ed; --bg-header: rgba(250,248,245,.97); --bg-bar: #292524; --surface: #fff;
   --border-card: #e7e2d9; --border-subtle: #ede8df; --shadow-card: 0 4px 18px -6px rgba(41,37,36,.06);
   --text-primary: #1c1917; --text-secondary: #57534e; --text-muted: #6b645e;
   --accent: #b45309; --accent-soft: rgba(180,83,9,.1); --accent-text: #92400e; --positive: #3f6212; --positive-soft: rgba(101,163,13,.12);

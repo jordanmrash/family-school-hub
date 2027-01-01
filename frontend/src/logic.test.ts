@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attendanceDays, average, calendar, comingUp, courseName, freshness, googleLink, periods, personName, setupSteps, sortMail, sortMissing, termColumns, termName, trend, updatesText, upcomingFrom, updateLabel, weekChange, kidsReady, missing, saver, workKey } from "./logic";
+import { attendanceDays, alertBack, alertDue, average, calendar, comingUp, courseName, freshness, googleLink, periods, personName, setupSteps, sortMail, sortMissing, termColumns, termName, trend, updatesText, upcomingFrom, updateLabel, weekChange, kidsReady, missing, saver, workKey, clockText, fromTimes, lastUpdated, SUGGESTED, timesOf, timesProblem } from "./logic";
 import type { Assignment, CalEvent, ClassItem, Classroom, Course, Message, Snapshot, State, Status } from "./types";
 
 const course = (o: Partial<Course>): Course => ({ courseId: "c", name: "Art", teacher: "", period: "1", term: "Q2", grade: "B", percent: 80,
@@ -217,27 +217,27 @@ describe("setupSteps", () => {
   
   it("lists kids, gmail, sites, calendar when one kid uses Skyward", () => {
     const kids = [{ school: "oprfhs" }];
-    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "sites", "calendar"]);
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "sites", "calendar", "updates", "alerts"]);
   });
   
   it("lists kids, gmail, sites, calendar when one kid uses Canvas", () => {
     const kids = [{ school: "d97" }];
-    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "sites", "calendar"]);
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "sites", "calendar", "updates", "alerts"]);
   });
   
   it("lists kids, gmail, sites, calendar when kids use both systems", () => {
     const kids = [{ school: "oprfhs" }, { school: "d97" }];
-    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "sites", "calendar"]);
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "sites", "calendar", "updates", "alerts"]);
   });
   
   it("lists kids, gmail, calendar when no school is chosen", () => {
     const kids = [{ school: "" }];
-    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "calendar"]);
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "calendar", "updates", "alerts"]);
   });
   
   it("lists kids, gmail, calendar when kids choose schools not in the list", () => {
     const kids = [{ school: "other" }];
-    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "calendar"]);
+    expect(setupSteps(kids, schools)).toEqual(["kids", "gmail", "calendar", "updates", "alerts"]);
   });
 });
 
@@ -303,5 +303,57 @@ describe("saver", () => {
     save("a").catch(() => {}); void save("ab"); await after();
     calls[0].fail(); await after(); calls[1].ok(); await after();
     expect(shown).toEqual([]);
+  });
+});
+
+describe("update times", () => {
+  it("writes a time the way people say it", () =>
+    expect(["00:00", "06:30", "12:00", "15:30", "22:00"].map(clockText)).toEqual(["12 AM", "6:30 AM", "12 PM", "3:30 PM", "10 PM"]));
+  it("describes a family's own times", () => {
+    expect(updatesText(["07:00"])).toBe("Updates daily around 7 AM");
+    expect(updatesText(["15:30", "06:30"])).toBe("Updates daily around 6:30 AM and 3:30 PM");
+    expect(updatesText(["06:00", "11:00", "21:00"])).toBe("Updates daily around 6 AM, 11 AM and 9 PM");
+  });
+  it("knows the times behind every choice, in order", () =>
+    expect([timesOf("manual"), timesOf("twice"), timesOf(["15:30", "06:30"])]).toEqual([[], ["08:00", "18:00"], ["06:30", "15:30"]]));
+  it("keeps the short name when the times are one of the usual choices", () =>
+    expect([fromTimes([]), fromTimes(["18:00"]), fromTimes(["18:00", "08:00"]), fromTimes(["07:00"])]).toEqual(["manual", "daily", "twice", ["07:00"]]));
+  it("suggests sensible times for every number of updates", () => {
+    for (const n of [1, 2, 3, 4, 5]) { expect(SUGGESTED[n]).toHaveLength(n); expect(timesProblem(SUGGESTED[n])).toBe(""); }
+    expect([SUGGESTED[1], SUGGESTED[2]]).toEqual([["18:00"], ["08:00", "18:00"]]);
+  });
+  it("wants 2 hours between updates, also across midnight", () => {
+    for (const bad of [["07:00", "07:00"], ["07:00", "08:30"], ["23:30", "01:00"]]) expect(timesProblem(bad)).toContain("2 hours");
+    for (const good of [[], ["07:00"], ["07:00", "09:00"], ["22:30", "00:30"]]) expect(timesProblem(good)).toBe("");
+  });
+});
+
+describe("lastUpdated", () => {
+  const now = new Date("2027-01-04T15:00:00-06:00");
+  const at = (...times: (string | null)[]) => ({ sources: Object.fromEntries(times.map((t, i) => [`s${i}`, { lastAttempt: "x", lastSuccess: t, error: null, stale: false }])) });
+  it("says the day in words when it's recent", () => {
+    expect(lastUpdated(at("2027-01-04T08:02:00-06:00"), now)).toBe("Updated today, 8:02 AM");
+    expect(lastUpdated(at("2027-01-03T18:05:00-06:00"), now)).toBe("Updated yesterday, 6:05 PM");
+    expect(lastUpdated(at("2026-12-28T18:05:00-06:00"), now)).toBe("Updated Mon, Dec 28");
+  });
+  it("goes by whatever is oldest, and by what was read at all", () => {
+    expect(lastUpdated(at("2027-01-04T08:02:00-06:00", "2027-01-03T18:05:00-06:00"), now)).toBe("Updated yesterday, 6:05 PM");
+    expect(lastUpdated(at("2027-01-04T08:02:00-06:00", null), now)).toBe("Updated today, 8:02 AM");
+  });
+  it("says so when nothing was ever read", () => expect([lastUpdated(at(), now), lastUpdated(at(null), now)]).toEqual(["Not updated yet", "Not updated yet"]));
+});
+
+describe("alerts", () => {
+  const now = new Date("2027-01-11T12:00:00-06:00");
+  it("says when something is due", () => {
+    expect(alertDue("2027-01-11", now)).toEqual({ text: "Due today", tone: "danger" });
+    expect(alertDue("2027-01-12", now)).toEqual({ text: "Due tomorrow", tone: "warning" });
+    expect(alertDue("2027-01-15", now)).toEqual({ text: "Due Fri, Jan 15", tone: "accent" });
+    expect(alertDue(null, now)).toEqual({ text: "No date given", tone: "accent" });
+  });
+  it("goes by the date in Chicago", () => expect(alertDue("2027-01-12", new Date("2027-01-12T04:00:00Z")).text).toBe("Due tomorrow"));
+  it("says when a reminder is back", () => {
+    expect(alertBack("2027-01-12T07:00:00-06:00", now)).toBe("You’ll see it again tomorrow at 7 AM.");
+    expect(alertBack("2027-01-11T17:30:00-06:00", now)).toBe("You’ll see it again today at 5:30 PM.");
   });
 });

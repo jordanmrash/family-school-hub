@@ -121,3 +121,32 @@ def test_removing_everything_does_not_wait_for_a_running_update(site, long_updat
 def test_refresh_does_not_start_a_second_update(monkeypatch, long_update):
     monkeypatch.setattr(server.subprocess, "Popen", lambda *args, **more: pytest.fail("a second update was started"))
     server.updater.start()
+
+
+# A family's own times
+@pytest.mark.parametrize("times", [["07:00"], ["06:30", "15:30"], ["00:00", "22:00"], ["18:00", "08:00"], ["05:00", "08:00", "11:00", "14:00", "17:00"]])
+def test_a_family_can_choose_its_own_times(times):
+    assert household.build(SMALL | {"updates": times})[1]["run_at"] == sorted(times)
+
+
+@pytest.mark.parametrize("times", [[], ["7:00"], ["25:00"], ["07:60"], ["07:00:00"], ["07:00+05:00"], [7], [None], [["07:00"]], {"07:00": 1}, ["07:00", "07:00"], ["07:00", "08:59"],
+                                   ["23:00", "00:30"], ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"]])
+def test_times_that_are_wrong_or_too_close_are_refused(times):
+    with pytest.raises(household.SetupError, match="2 hours apart"):
+        household.build(SMALL | {"updates": times})
+
+
+def test_own_times_are_followed(tmp_path):
+    state = RunState(tmp_path / "runs.json", household.build(SMALL | {"updates": ["15:30", "06:30"]})[1]["run_at"])
+    state.record("gmail", at("14T06:40"), ok=True)
+    assert not state.due("gmail", at("14T15:29")) and state.due("gmail", at("14T15:31"))
+    state.record("gmail", at("14T15:35"), ok=True)
+    assert not state.due("gmail", at("15T06:29")) and state.due("gmail", at("15T06:31"))
+
+
+def test_own_times_are_kept_and_shown(site):  # noqa: F811
+    household.save(SMALL, site.home / "family.json")
+    assert site.call("/api/updates", {"updates": ["06:30", "15:30"]})[0] == 200
+    assert json.loads(site.call("/api/data")[1])["updates"] == ["06:30", "15:30"]
+    code, reply = site.call("/api/updates", {"updates": ["06:30", "07:30"]})
+    assert code == 400 and "2 hours apart" in reply and json.loads(site.call("/api/data")[1])["updates"] == ["06:30", "15:30"]

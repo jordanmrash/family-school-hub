@@ -30,6 +30,12 @@ with sync_playwright() as p:
     page.get_by_text("Course Snapshot").wait_for()
     page.get_by_role("button", name="Hide this").click()
     shoot("dashboard")
+    while (alerts := page.get_by_role("button", name="Dismiss: ")).count():  # the other pictures are about their own tab
+        left = alerts.count()
+        alerts.first.click()
+        page.wait_for_function("n => document.querySelectorAll('[aria-label^=\"Dismiss: \"]').length < n", arg=left)
+    page.reload()
+    page.get_by_text("Course Snapshot").wait_for()
     for tab, name in (("Calendar", "calendar"), ("Communications", "messages")):
         page.get_by_role("navigation").get_by_role("button", name=tab).click()
         shoot(name)

@@ -1,7 +1,8 @@
 import { Award, CircleAlert, Clock, UserCheck, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { AverageTrend } from "../charts";
-import { average, comingUp, courseName, day, personName, periods, sortMail, sortMissing, todayIso, upcomingFrom, weekChange, workKey } from "../logic";
+import { ahead } from "../homework";
+import { average, comingUp, courseName, day, personName, periods, sortMail, sortMissing, todayIso, upcomingFrom, weekChange } from "../logic";
 import type { Go } from "../StudentPage";
 import type { Mail, StudentData, StudentId } from "../types";
 import { Card, CardButton, color, Empty, IconBox, Pill, Source, type Tone } from "../ui";
@@ -21,11 +22,11 @@ export function Snapshot({ id, data, mail, go }: { id: StudentId; data: StudentD
   const { state, assignments, classroom } = data, now = new Date(), today = todayIso(now);
   const graded = state.courses.filter(c => c.grade), avg = average(graded), withPercent = graded.filter(c => c.percent !== null).length;
   const before = state.weekAgo && average(Object.values(state.weekAgo.courses)), change = avg !== null && before !== null ? Math.round((avg - before) * 10) / 10 : null;
-  const missing = sortMissing(assignments, state.courses).current, next = comingUp(classroom, now);
-  const week = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 86400_000).toISOString().slice(0, 10), soon = next.due.filter(i => i.due! <= week);
+  const missing = sortMissing(assignments, state.courses).current;
+  const coming = ahead(data, now), week = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 86400_000).toISOString().slice(0, 10), soon = coming.filter(i => i.due! <= week);
+  const from = upcomingFrom(state.profile.upcoming, classroom), unknown = comingUp(classroom, now).late; // homework typed in by hand still counts
   const messages = mail ? sortMail(mail.messages, id, now) : null, latest = messages ? [...messages.todo, ...messages.rest].slice(0, 2) : [];
   const source = state.profile.source ?? "School";
-  const from = upcomingFrom(state.profile.upcoming, classroom);
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -36,8 +37,8 @@ export function Snapshot({ id, data, mail, go }: { id: StudentId; data: StudentD
         <Stat label="Past due" icon={CircleAlert} tone={missing.length ? "danger" : "positive"} onClick={() => go("assignments", { status: "past_due" })}
           value={<span style={missing.length ? { color: "var(--danger)" } : undefined}>{missing.length}</span>}
           aside={<Pill tone={missing.length ? "danger" : "positive"}>{missing.length ? "Needs action" : "All clear"}</Pill>} note="Marked missing this term" />
-        <Stat label="Upcoming (7 days)" icon={Clock} tone="warning" onClick={() => go("assignments", { status: "upcoming" })} value={next.late ? "–" : soon.length}
-          aside={!next.late && <span className="text-xs secondary font-medium">due this week</span>} note={next.late ? from.waiting : `From ${from.name}`} />
+        <Stat label="Upcoming (7 days)" icon={Clock} tone="warning" onClick={() => go("assignments", { status: "upcoming" })} value={unknown && !soon.length ? "–" : soon.length}
+          aside={(!unknown || soon.length > 0) && <span className="text-xs secondary font-medium">due this week</span>} note={unknown ? from.waiting : `From ${from.name} and added here`} />
         <Stat label="Attendance (30 days)" icon={UserCheck} tone="positive" onClick={() => go("grades")} value={state.attendance.length}
           aside={<span className="text-xs secondary font-medium">{state.attendance.length === 1 ? "day" : "days"} with a note</span>} note="Notes aren’t always absences" />
       </div>
@@ -79,10 +80,10 @@ export function Snapshot({ id, data, mail, go }: { id: StudentId; data: StudentD
               {missing.length > SHOWN && <p className="text-xs muted mt-2">Showing the {SHOWN} that count most.</p>}
             </> : <Empty>Nothing is marked missing this term.</Empty>}
             <h3 className="label muted mt-5 mb-2">Coming up</h3>
-            {next.due.length > 0 ? <ul className="space-y-2">{next.due.slice(0, 3).map(i => (
-              <li key={workKey(i)} className="subtle p-3"><div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold leading-snug min-w-0 break-words">{i.title}</p><Source name={from.short} /></div>
-                <p className="text-xs muted mt-1">{i.course} • Due {day(i.due!, "long")}</p></li>))}</ul>
-              : <p className="text-xs secondary">{next.late ? `${from.waiting}.` : "Nothing due is listed."}</p>}
+            {coming.length > 0 ? <ul className="space-y-2">{coming.slice(0, 3).map(i => (
+              <li key={i.key} className="subtle p-3"><div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold leading-snug min-w-0 break-words">{i.title}</p><Source name={i.source} /></div>
+                <p className="text-xs muted mt-1">{[i.course, `Due ${day(i.due!, "long")}`].filter(Boolean).join(" • ")}</p></li>))}</ul>
+              : <p className="text-xs secondary">{unknown ? `${from.waiting}.` : "Nothing due is listed."}</p>}
           </Card>
           <Card title="Class Schedule" aside={<CardButton onClick={() => go("schedule")}>View all</CardButton>}>
             <ul className="space-y-2">{periods(state.courses).slice(0, 4).map(p => (

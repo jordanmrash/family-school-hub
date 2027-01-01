@@ -1,4 +1,4 @@
-import type { Assignment, AttendanceDay, CalEvent, ClassItem, Classroom, Course, FamilyEvent, Message, Snapshot, State, Status, StudentId } from "./types";
+import type { AlertKind, Assignment, AttendanceDay, CalEvent, ClassItem, Classroom, Course, FamilyEvent, Message, Snapshot, State, Status, StudentId } from "./types";
 
 const ZONE = "America/Chicago";
 const SOURCE_NAMES: Record<string, string> = { skyward: "Skyward", canvas: "Canvas", gmail: "School email", summaries: "Teacher email", calendar: "School calendar", family: "Family calendar" };
@@ -42,16 +42,112 @@ export const todayIso = (now: Date) => now.toLocaleDateString("en-CA", { timeZon
 /** One upcoming assignment. A teacher can use the same title twice, so the due date is part of it. */
 export const workKey = (i: Pick<ClassItem, "course" | "title" | "due">) => `c:${i.course}:${i.title}:${i.due ?? ""}`;
 
-export type Updates = "manual" | "daily" | "twice" | "often";
-export type SetupStep = "kids" | "gmail" | "sites" | "calendar";
+/** The switches in Settings. All on until the family says otherwise. */
+export interface AlertChoices { on: boolean; homework: boolean; payments: boolean; forms: boolean; popups: boolean }
+export const ALERTS_ON: AlertChoices = { on: true, homework: true, payments: true, forms: true, popups: true };
+export const ALERT_NAMES: Record<AlertKind, string> = { homework: "Homework", payments: "Payment", forms: "Form" };
+
+export function alertDue(due: string | null, now: Date): { text: string; tone: "danger" | "warning" | "accent" } {
+  const today = todayIso(now);
+  if (due === today) return { text: "Due today", tone: "danger" };
+  if (due === plusDays(today, 1)) return { text: "Due tomorrow", tone: "warning" };
+  return { text: due ? `Due ${day(due, "long")}` : "No date given", tone: "accent" };
+}
+
+/** When an alert that was put off is shown again. */
+export function alertBack(back: string, now: Date): string {
+  const at = new Date(back), clock = at.toLocaleTimeString("en-GB", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" });
+  return `You’ll see it again ${todayIso(at) === todayIso(now) ? "today" : "tomorrow"} at ${clockText(clock)}.`;
+}
+
+export type Updates = "manual" | "daily" | "twice" | "often" | string[];
+export type Preset = Exclude<Updates, string[]>;
+export type SetupStep = "kids" | "gmail" | "sites" | "calendar" | "updates" | "alerts";
 /** The label for each choice, in the order they're shown. */
-export const UPDATE_CHOICES: Record<Updates, string> = {
+export const UPDATE_CHOICES: Record<Preset, string> = {
   manual: "Only when I press Refresh", daily: "Once a day, at 6 PM", twice: "Twice a day, at 8 AM and 6 PM", often: "Every 4 hours, 6 AM to 10 PM",
 };
+/** The times behind each preset, the same as UPDATES in household.py. */
+const TIMES: Record<Preset, string[]> = {
+  manual: [], daily: ["18:00"], twice: ["08:00", "18:00"], often: ["06:00", "10:00", "14:00", "18:00", "22:00"],
+};
+/** Sensible times to suggest for each number of updates. */
+export const SUGGESTED: Record<number, string[]> = {
+  1: ["18:00"],
+  2: ["08:00", "18:00"],
+  3: ["07:00", "15:30", "20:00"],
+  4: ["06:00", "11:00", "16:00", "21:00"],
+  5: TIMES.often,
+};
+
+/** "15:30" → "3:30 PM", "07:00" → "7 AM", "00:00" → "12 AM" */
+export function clockText(time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const period = h >= 12 ? "PM" : "AM";
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return m === 0 ? `${hour12} ${period}` : `${hour12}:${String(m).padStart(2, "0")} ${period}`;
+}
+
+/** The times of day to update, sorted. */
+export function timesOf(updates: Updates): string[] {
+  if (typeof updates === "string") return [...TIMES[updates]];
+  return [...updates].sort();
+}
+
+/** The preset with exactly those times, otherwise the sorted list. [] is "manual". */
+export function fromTimes(times: string[]): Updates {
+  if (times.length === 0) return "manual";
+  const sorted = [...times].sort();
+  for (const [preset, presetTimes] of Object.entries(TIMES) as [Preset, string[]][]) {
+    if (sorted.length === presetTimes.length && sorted.every((t, i) => t === presetTimes[i])) return preset;
+  }
+  return sorted;
+}
+
+/** "Leave at least 2 hours between updates." when two are closer than 2 hours, also across midnight, otherwise "". */
+export function timesProblem(times: string[]): string {
+  if (times.length < 2) return "";
+  const minutes = times.map(t => Number(t.split(":")[0]) * 60 + Number(t.split(":")[1])).sort((a, b) => a - b);
+  for (let i = 0; i < minutes.length; i++) {
+    const current = minutes[i];
+    const next = minutes[(i + 1) % minutes.length];
+    const gap = i === minutes.length - 1 ? (next + 1440) - current : next - current;
+    if (gap < 120) return "Leave at least 2 hours between updates.";
+  }
+  return "";
+}
+
 /** A plain sentence about how often updates happen, for footers and setup. */
 export function updatesText(updates: Updates): string {
-  return { manual: "Updates only when you press Refresh", daily: "Updates daily around 6 PM", twice: "Updates daily around 8 AM and 6 PM",
-    often: "Updates every 4 hours from 6 AM to 10 PM" }[updates];
+  if (typeof updates === "string") {
+    return { manual: "Updates only when you press Refresh", daily: "Updates daily around 6 PM", twice: "Updates daily around 8 AM and 6 PM",
+      often: "Updates every 4 hours from 6 AM to 10 PM" }[updates];
+  }
+  const times = timesOf(updates).map(t => clockText(t));
+  if (times.length === 1) return `Updates daily around ${times[0]}`;
+  if (times.length === 2) return `Updates daily around ${times[0]} and ${times[1]}`;
+  return `Updates daily around ${times.slice(0, -1).join(", ")} and ${times[times.length - 1]}`;
+}
+
+/** A preset's UPDATE_CHOICES label, or "Every day at 7 AM and 3:30 PM". */
+export function updatesName(updates: Updates): string {
+  if (typeof updates === "string") return UPDATE_CHOICES[updates];
+  const times = timesOf(updates).map(t => clockText(t));
+  if (times.length === 1) return `Every day at ${times[0]}`;
+  if (times.length === 2) return `Every day at ${times[0]} and ${times[1]}`;
+  return `Every day at ${times.slice(0, -1).join(", ")} and ${times[times.length - 1]}`;
+}
+
+/** From the oldest lastSuccess there is (skip those that are null), in Chicago time. */
+export function lastUpdated(status: Status, now: Date): string {
+  const times = Object.values(status.sources).map(s => s.lastSuccess).filter((t): t is string => t !== null);
+  if (!times.length) return "Not updated yet";
+  const oldest = times.sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  const clock = new Date(oldest).toLocaleTimeString("en-US", { timeZone: ZONE, hour: "numeric", minute: "2-digit" });
+  const when = new Date(oldest).toLocaleDateString("en-CA", { timeZone: ZONE });
+  if (when === todayIso(now)) return `Updated today, ${clock}`;
+  if (when === plusDays(todayIso(now), -1)) return `Updated yesterday, ${clock}`;
+  return `Updated ${day(when, "long")}`;
 }
 
 const CLASSROOM_QUIET_DAYS = 4; // long enough to cover a weekend
@@ -189,7 +285,7 @@ export function setupSteps(kids: { school: string }[], schools: { id: string; sy
   const systems = new Set(kids.map(k => schools.find(s => s.id === k.school)?.system));
   const steps: SetupStep[] = ["kids", "gmail"];
   if (systems.has("oprfhs") || systems.has("d97")) steps.push("sites");
-  steps.push("calendar");
+  steps.push("calendar", "updates", "alerts");
   return steps;
 }
 

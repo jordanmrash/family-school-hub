@@ -111,9 +111,9 @@ def one_way_forward(page):
 def test_a_skyward_family_from_start_to_finish(home):
     page = home.page
     home.begin()
-    expect(page.get_by_text("Step 1 of 3")).to_be_visible()  # no school yet, so no school sites
+    expect(page.get_by_text("Step 1 of 5")).to_be_visible()  # no school yet, so no school sites
     family_step(page, AVA)
-    expect(page.get_by_text("Step 2 of 4")).to_be_visible()
+    expect(page.get_by_text("Step 2 of 6")).to_be_visible()
     one_way_forward(page)
     gmail_step(page)
     expect(page.get_by_text("Connected to pat.doe@example.com")).to_be_visible()
@@ -130,6 +130,11 @@ def test_a_skyward_family_from_start_to_finish(home):
     expect(page.get_by_role("heading", name="Google Calendar")).to_be_visible()
     expect(page.get_by_role("button", name="Finish")).to_have_count(0)
     press(page, "Skip")
+    expect(page.get_by_role("heading", name="When to update")).to_be_visible()
+    expect(page.get_by_text("Step 5 of 6")).to_be_visible()
+    one_way_forward(page)
+    press(page, "Continue")
+    press(page, "Finish")
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()
     saved = home.settings()
     assert saved["parents"] == ["Pat", "Kim"] and saved["gmail"] == "pat.doe@example.com" and saved["familyCalendar"] is False
@@ -152,6 +157,8 @@ def test_a_district_97_family_can_leave_canvas_for_later(home):
     page.get_by_label("Secret address in iCal format").fill("https://calendar.google.com/pretend")
     press(page, "Connect calendar")
     expect(page.get_by_role("button", name="Skip")).to_have_count(0)
+    press(page, "Continue")
+    press(page, "Continue")
     press(page, "Finish")
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()
     assert home.settings()["familyCalendar"] is True and home.settings()["students"][0]["nickname"] == "Ben"
@@ -167,6 +174,8 @@ def test_a_copy_without_the_built_in_ai_starts_without_summaries(home, monkeypat
     press(home.page, "Continue")
     press(home.page, "Continue")
     press(home.page, "Skip")
+    press(home.page, "Continue")
+    press(home.page, "Finish")
     expect(home.page.get_by_text("Nothing has been read yet.")).to_be_visible()
     assert home.settings()["summaries"] is False
 
@@ -219,7 +228,7 @@ def section(page, title):
 
 def test_settings_shows_everything_at_once(settled):
     page, before = settled.page, settled.settings()
-    for title in ("Your family", "Gmail", "School sites", "Google Calendar", "Teacher email summaries", "How often to update", "Remove this app"):
+    for title in ("Your family", "Gmail", "School sites", "Google Calendar", "Teacher email summaries", "When to update", "Alerts", "Remove this app"):
         expect(section(page, title)).to_be_visible()
     expect(section(page, "Gmail").get_by_text("Connected to pat.doe@example.com")).to_be_visible()
     expect(section(page, "School sites").get_by_text("Ava’s Skyward is connected")).to_be_visible()
@@ -232,7 +241,7 @@ def test_settings_shows_everything_at_once(settled):
 
 def test_a_change_is_saved_and_hidden_settings_survive(settled):
     page, before = settled.page, settled.settings()
-    section(page, "How often to update").get_by_role("combobox").select_option("often")
+    section(page, "When to update").get_by_label("How often to update").select_option(label="5 times a day")
     page.get_by_role("group", name="Kid 1").get_by_label("Grade").select_option("11")
     press(page, "Save")
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()

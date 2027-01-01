@@ -30,6 +30,8 @@ def test_a_forgotten_skyward_password_does_not_stop_setup(home):
     press(page, "Skip for now")
     expect(page.get_by_role("heading", name="Google Calendar")).to_be_visible()
     press(page, "Skip")
+    press(page, "Continue")
+    press(page, "Finish")
     expect(page.get_by_text("Nothing has been read yet.")).to_be_visible()
     assert "skyward-ava" not in home.saved and home.settings()["gmail"] == "pat.doe@example.com"
 

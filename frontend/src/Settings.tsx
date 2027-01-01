@@ -1,26 +1,57 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { AlertSwitches } from "./Alerts";
 import { CalendarForm } from "./CalendarForm";
-import { finish, remove, saveChecklist, type Checklist, type SetupState } from "./data";
+import { finish, remove, saveChecklist, savePin, type Checklist, type SetupState } from "./data";
 import { useFamily } from "./family";
-import { box, Field, plain, primary, Problem } from "./forms";
+import { Field, plain, primary, Problem } from "./forms";
 import { GmailStep } from "./GmailStep";
 import { KidsFields } from "./KidsFields";
-import { missing, UPDATE_CHOICES, updatesText, type Updates } from "./logic";
+import { ALERTS_ON, fromTimes, missing, timesOf, timesProblem, type Updates } from "./logic";
 import { Sites } from "./Sites";
 import { Summaries } from "./Summaries";
+import { UpdateTimes } from "./UpdateTimes";
 
-const Section = ({ title, children }: { title: string; children: ReactNode }) => <section aria-label={title} className="card p-6 sm:p-8 space-y-5"><h2 className="display text-xl font-bold">{title}</h2>{children}</section>;
+const Section = ({ title, id, children }: { title: string; id?: string; children: ReactNode }) => <section aria-label={title} id={id} className="card p-6 sm:p-8 space-y-5"><h2 className="display text-xl font-bold">{title}</h2>{children}</section>;
+
+function PinSection({ pin }: { pin: boolean }) {
+  const [newPin, setNewPin] = useState(""), [error, setError] = useState(""), [hasPin, setHasPin] = useState(pin);
+  const save = async () => {
+    setError("");
+    try { await savePin(newPin || null); setNewPin(""); setHasPin(!!newPin); } catch (e) { setError((e as Error).message); }
+  };
+  const remove = async () => {
+    setError("");
+    try { await savePin(null); setNewPin(""); setHasPin(false); } catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <Section title="Parent PIN">
+      <p className="secondary text-sm">Asks for this PIN before the student view can be left. It keeps kids out of the parent view, but it isn’t strong security.</p>
+      <Field label="New PIN" type="password" inputMode="numeric" value={newPin} onChange={e => setNewPin(e.target.value)} />
+      {error && <p role="alert" className="warning rounded-xl p-3 text-sm">{error}</p>}
+      <div className="flex gap-3">
+        <button type="button" className={primary} onClick={() => void save()} disabled={!newPin}>Set PIN</button>
+        {hasPin && <button type="button" className={plain} onClick={() => void remove()}>Remove PIN</button>}
+      </div>
+    </Section>
+  );
+}
 
 /** Everything a family can change, on one page. Nothing but new sign-ins is kept until Save. */
-export function Settings({ state, checklist, close }: { state: SetupState; checklist?: Checklist; close: () => void }) {
+export function Settings({ state, checklist, pin, close, toTimes }: { state: SetupState; checklist?: Checklist; pin: boolean; close: () => void; toTimes?: boolean }) {
   const { settings, draft, change, editKid, saved, keep, guide, ready, problem } = useFamily(state);
-  const [before, setBefore] = useState(() => JSON.stringify(settings));
+  const [before, setBefore] = useState(() => JSON.stringify({ ...settings, updates: settings.updates ?? "twice" }));
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [leaving, setLeaving] = useState(false);
   const [removing, setRemoving] = useState<"" | "ask" | "gone">("");
-  const changed = JSON.stringify(settings) !== before;
+  // Choosing other times and then the saved ones again leaves nothing to save.
+  const normalize = (s: typeof settings) => JSON.stringify({ ...s, updates: fromTimes(timesOf(s.updates ?? "twice")), alerts: { ...ALERTS_ON, ...s.alerts } });
+  const changed = normalize(settings) !== normalize(JSON.parse(before) as typeof settings);
+  const updates = settings.updates ?? "twice";
+  const timeProblem = timesProblem(timesOf(updates));
   const left = guide ? missing(settings, guide, saved) : [];
   const blocked = !!guide && missing(settings, { ...guide, skyward: [] }, saved).length > 0; // Skyward may wait
-  const updates = settings.updates ?? "twice";
+
+  // Brought here from the top bar: look at the times right away.
+  useEffect(() => { if (toTimes) document.getElementById("times")?.scrollIntoView({ block: "start" }); }, [toTimes]);
 
   const save = async () => {
     setBusy(true); setError("");
@@ -57,15 +88,18 @@ export function Settings({ state, checklist, close }: { state: SetupState; check
         <label className="flex gap-3 items-center font-semibold text-sm"><input type="checkbox" className="w-4 h-4" checked={settings.familyCalendar} onChange={e => change({ familyCalendar: e.target.checked })} />Show my Google Calendar</label>
         {settings.familyCalendar && <CalendarForm saved={saved.has("calendar")} onSaved={() => keep("calendar")} />}</Section>
       <Section title="Teacher email summaries"><Summaries settings={settings} change={change} saved={saved} keep={keep} builtin={state.builtin} /></Section>
-      <Section title="How often to update">
-        <label className="block space-y-1"><span className="sr-only">How often to update</span><select className={box} value={updates} onChange={e => change({ updates: e.target.value as Updates })}>
-          {(Object.keys(UPDATE_CHOICES) as Updates[]).map(u => <option key={u} value={u}>{UPDATE_CHOICES[u]}</option>)}</select></label>
-        <p className="secondary text-sm">{updatesText(updates)}{updates !== "manual" && " whenever this computer is on and online. It catches up if the computer was asleep"}.</p></Section>
+      <Section title="When to update" id="times">
+        <UpdateTimes value={updates} onChange={(u: Updates) => change({ updates: u })} />
+      </Section>
+
+      <Section title="Alerts"><AlertSwitches value={settings.alerts} summaries={settings.summaries} onChange={alerts => change({ alerts })} /></Section>
+
+      <PinSection pin={pin} />
 
       <div className="card p-4 sticky bottom-4 space-y-3" style={{ background: "var(--surface)" }}>
         <Problem>{error || problem}</Problem>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={primary} disabled={busy || !changed || !ready || !guide || blocked} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+          <button type="button" className={primary} disabled={busy || !changed || !ready || !guide || blocked || timeProblem !== ""} onClick={save}>{busy ? "Saving…" : "Save"}</button>
           <p role="status" className="text-sm secondary">{!ready ? "Fill in every kid’s name, grade and school." : left.length ? `Still to connect: ${left.join(", ")}.${blocked || !changed ? "" : " You can save now and do it later."}` : changed ? "The dashboard updates after you save." : "Nothing to save."}</p></div>
       </div>
 

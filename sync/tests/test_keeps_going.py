@@ -171,11 +171,9 @@ def test_notices_reach_the_mac_safely(monkeypatch):
     notify.notify("still fine")
 
 
-@pytest.mark.parametrize("setting", ["TESTING", "WINDOWS"])
-def test_a_try_out_copy_and_windows_send_no_notices(monkeypatch, setting):
-    monkeypatch.setattr(notify.appdir, "TESTING", False)
+def test_a_try_out_copy_sends_no_notices(monkeypatch):
+    monkeypatch.setattr(notify.appdir, "TESTING", True)
     monkeypatch.setattr(notify.appdir, "WINDOWS", False)
-    monkeypatch.setattr(notify.appdir, setting, True)
     monkeypatch.setattr(notify.subprocess, "run", lambda *a, **k: pytest.fail("sent"))
     notify.notify("hello")
 

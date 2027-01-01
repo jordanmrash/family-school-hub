@@ -60,10 +60,15 @@ If you'd rather run it from a folder than install an app, download **Family-Scho
 ## What you can see
 
 - **Missing and upcoming work** for each kid
+- **Homework** you track yourself: mark it done or turned in, or add something the school never sent
 - **Grades and trends**, including earlier terms and what changed this week
 - **Attendance notes** from the last 30 days
 - **One calendar** with school events, due dates and, if you like, your own Google Calendar
 - **Short summaries of teacher emails**, with anything you need to do (optional)
+- **A Refresh button in each kid’s menu**, with a line saying when the page last updated
+- **Updates when you choose**: on a schedule, at the times you pick, or only when you press Refresh
+- **Alerts you can’t miss** for homework due tomorrow, payments, forms and permission slips, on the page and as a pop-up. Dismiss one, put it off until morning, or turn them off in Settings.
+- **A student view**: hand your kid the page and they see only their own homework and grades. A parent PIN keeps them out of the parents’ side.
 
 What appears depends on the school. District 97 grades are letters only. Its upcoming work comes from Canvas, if you connect it.
 
@@ -142,7 +147,7 @@ You'll need about 20 minutes and:
 
 1. Install the app (see [Install the app](#install-the-app) above), or download **Family-School-Hub.zip** from the [Releases page](https://github.com/jordanmrash/family-school-hub/releases) for the older version.
 2. Open the app. Setup starts by itself.
-3. Follow the four setup steps: your family, Gmail, school sites (if needed), and Google Calendar. If you don't have a Skyward password handy, choose **Skip for now** and add it later in Settings.
+3. Follow the setup steps: your family, Gmail, school sites (if needed), Google Calendar, and when to update. If you don't have a Skyward password handy, choose **Skip for now** and add it later in Settings.
 4. After setup, the dashboard shows a checklist for turning on each school's daily emails. Do those when you have a few minutes.
 
 No account with a school service yet? [School services](docs/SCHOOL_SERVICES.md) explains what each one is, how to sign up and which settings to choose.
@@ -171,12 +176,18 @@ Two kids at OPRFHS each need their own Skyward sign-in, and two kids in District
 ## Known limits
 
 - The built-in AI hides most emails about a child's health, behavior or feelings, but it often misses an email about a family's money troubles: it caught 6 of 9 invented ones. Such a summary is shown only on the parents' own computer.
+- Alerts for payments and forms come from the email summaries, so they need summaries turned on, and they're picked out by words such as "pay", "fee", "sign" and "permission". One that's worded unusually, or only on paper or in an attachment, gets no alert. One without a date gets no pop-up.
+- Pop-ups need the computer to be on, and the computer's own notification settings or Do Not Disturb can hide them.
 - A slow computer can take a long time to get through the first month of email. The app hasn't been timed on one, or on a graphics card with 4 GB.
 - A school-wide note that mentions therapy dogs, for example, may be hidden.
 
 ## Get help
 
 [Report a problem](https://github.com/jordanmrash/family-school-hub/issues/new/choose). **Reports are public, so never include names, grades, emails, passwords or screenshots of your dashboard.** For a security problem, follow [the private steps](SECURITY.md) instead.
+
+### Forgot the parent PIN?
+
+Delete `view.json` from `~/Library/Application Support/FamilySchoolHubApp` on a Mac, or `%LOCALAPPDATA%\FamilySchoolHubApp` on Windows, then open the page again.
 
 To remove the app, open the dashboard and choose **Settings**, then **Remove this app and its data**.
 

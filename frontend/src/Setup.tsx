@@ -1,14 +1,16 @@
 import { useState } from "react";
+import { AlertSwitches } from "./Alerts";
 import { CalendarForm } from "./CalendarForm";
 import { finish, type SetupState } from "./data";
 import { useFamily } from "./family";
 import { plain, primary, Problem } from "./forms";
 import { GmailStep } from "./GmailStep";
 import { KidsFields } from "./KidsFields";
-import { missing, setupSteps, type SetupStep } from "./logic";
+import { missing, setupSteps, timesOf, timesProblem, type SetupStep, type Updates } from "./logic";
 import { Sites } from "./Sites";
+import { UpdateTimes } from "./UpdateTimes";
 
-const TITLES: Record<SetupStep, string> = { kids: "Your family", gmail: "Connect Gmail", sites: "Connect school sites", calendar: "Google Calendar" };
+const TITLES: Record<SetupStep, string> = { kids: "Your family", gmail: "Connect Gmail", sites: "Connect school sites", calendar: "Google Calendar", updates: "When to update", alerts: "Alerts" };
 
 /** The first time only. After that, everything is on the Settings page. */
 export function Setup({ state, done }: { state: SetupState; done: () => void }) {
@@ -18,9 +20,9 @@ export function Setup({ state, done }: { state: SetupState; done: () => void }) 
   const steps = setupSteps(settings.students, state.schools), at = steps.indexOf(step);
   const go = (by: number) => { setError(""); setStep(steps[at + by]); scrollTo(0, 0); };
   const back = <button type="button" className={plain} onClick={() => go(-1)}>Back</button>;
-  const save = async (familyCalendar: boolean) => {
+  const save = async () => {
     setBusy(true); setError("");
-    try { await finish({ ...settings, familyCalendar }); done(); } catch (e) { setError((e as Error).message); setBusy(false); }
+    try { await finish(settings); done(); } catch (e) { setError((e as Error).message); setBusy(false); }
   };
 
   return (
@@ -51,8 +53,24 @@ export function Setup({ state, done }: { state: SetupState; done: () => void }) 
           <CalendarForm saved={saved.has("calendar")} onSaved={() => keep("calendar")} />
           <Problem>{error}</Problem>
           <div className="flex gap-3 pt-2">{back}
-            {saved.has("calendar") ? <button type="button" className={primary} disabled={busy} onClick={() => save(true)}>Finish</button>
-              : <button type="button" className={plain} disabled={busy} onClick={() => save(false)}>Skip</button>}</div></>}
+            {saved.has("calendar")
+              ? <button type="button" className={primary} onClick={() => { change({ familyCalendar: true }); go(1); }}>Continue</button>
+              : <button type="button" className={plain} onClick={() => { change({ familyCalendar: false }); go(1); }}>Skip</button>}
+          </div>
+        </>}
+
+        {step === "updates" && <>
+          <p className="secondary text-sm">Each update reads the school sites and your school email. You can change this any time.</p>
+          <UpdateTimes value={settings.updates ?? "twice"} onChange={(u: Updates) => change({ updates: u })} />
+          <div className="flex gap-3 pt-2">{back}<button type="button" className={primary} disabled={timesProblem(timesOf(settings.updates ?? "twice")) !== ""} onClick={() => go(1)}>Continue</button></div>
+        </>}
+
+        {step === "alerts" && <>
+          <AlertSwitches value={settings.alerts} summaries={settings.summaries} onChange={alerts => change({ alerts })} />
+          <p className="secondary text-sm">You can change this any time in Settings.</p>
+          <Problem>{error}</Problem>
+          <div className="flex gap-3 pt-2">{back}<button type="button" className={primary} disabled={busy} onClick={save}>Finish</button></div>
+        </>}
       </section>
     </main>
   );

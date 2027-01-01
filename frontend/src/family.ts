@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { getGuide, type Kid, type Settings, type SetupGuide, type SetupState } from "./data";
-import { kidsReady } from "./logic";
+import { ALERTS_ON, kidsReady } from "./logic";
 
 const fresh = (builtin: boolean): Settings => ({
-  parents: [], students: [{ firstName: "", lastName: "", nickname: "", school: "", grade: "" }], gmail: "", familyCalendar: false, forwarders: [],
+  parents: [], students: [{ firstName: "", lastName: "", nickname: "", school: "", grade: "" }], gmail: "", familyCalendar: false, forwarders: [], updates: "twice", alerts: ALERTS_ON,
   ...(builtin ? { summaries: true, summarizer: "builtin" as const } : { summaries: false }) });
 
 const trimmed = (s: Settings): Settings => ({ ...s, students: s.students.map(k => ({ ...k, firstName: k.firstName.trim(), lastName: k.lastName.trim(), nickname: (k.nickname ?? "").trim() })) });

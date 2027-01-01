@@ -12,9 +12,14 @@ import urllib.request
 import webbrowser
 from logging.handlers import RotatingFileHandler
 
+import alerts
 import appdir
 import autostart
+import household
 import server
+import view
+from notify import notify
+from store.local import Local
 
 log = logging.getLogger("sync")
 
@@ -43,6 +48,13 @@ def stop_old() -> None:
         time.sleep(1.5)
 
 
+def show_alerts() -> None:
+    """Pops up what is due, for whoever's view is open. alerts.py decides what and when."""
+    if server.settings():
+        for message in alerts.popups(Local(), *household.load(), view.student(), alerts.clock()):
+            notify(message)
+
+
 def keep_updated() -> None:
     """main.py decides what is due, so a computer that was asleep or offline simply catches up."""
     while True:
@@ -51,6 +63,10 @@ def keep_updated() -> None:
                 server.updater.start("--if-stale")
         except Exception as error:  # a failed start must not end automatic updates
             log.error("Automatic update check failed: %s", type(error).__name__)
+        try:
+            show_alerts()
+        except Exception as error:
+            log.error("Alerts failed: %s", type(error).__name__)
         time.sleep(CHECK_EVERY)
 
 
