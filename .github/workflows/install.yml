@@ -1,9 +1,29 @@
-# Installs the real package on a clean Windows PC and a clean Mac, and checks that it runs.
+# Runs every test on a Mac and on Windows, then checks that the real package installs and runs on a clean copy of each.
 name: Install
 on: [push]
 permissions:
   contents: read
 jobs:
+  website-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm --prefix frontend ci --silent
+      - run: npm --prefix frontend test
+  mac-tests:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: pipx install uv==0.13.15
+      - name: Build the website, which the page tests open in Chrome
+        run: npm --prefix frontend ci --silent && npm --prefix frontend run build
+      - run: uv run --managed-python --python 3.14 --directory sync --group desktop python -m pytest -q -rs
   windows:
     runs-on: windows-latest
     timeout-minutes: 15

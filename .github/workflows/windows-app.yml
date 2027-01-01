@@ -1,4 +1,4 @@
-# Builds the Windows installer and tries it on a clean PC. Started by hand only: it downloads and stores about 3 GB.
+# Runs every test, then builds the Windows installer and tries it on a clean PC. A failed test means no installer. Started by hand only: it downloads and stores about 3 GB.
 name: Windows app
 on: [workflow_dispatch]
 permissions:
@@ -10,9 +10,17 @@ jobs:
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - run: pip install --quiet uv==0.13.15
-      - run: uv run --directory sync --group desktop python -m pytest -q
+      # One command per step: PowerShell only notices when a step's last command fails.
+      - run: npm --prefix frontend ci --silent
+      - run: npm --prefix frontend test
+      - name: Build the website, which the page tests open in Chrome
+        run: npm --prefix frontend run build
+      - run: uv run --directory sync --group desktop python -m pytest -q -rs
   build:
+    needs: tests
     runs-on: windows-2025
     timeout-minutes: 60
     defaults: { run: { shell: pwsh } }
